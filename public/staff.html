@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ทะเบียนคำขอ — ระบบสารบรรณงานบริหารทั่วไปอิเล็กทรอนิกส์</title>
+<title>ทะเบียนคำขอ — PWK e-Saraban ระบบสารบรรณอิเล็กทรอนิกส์</title>
 <meta name="theme-color" content="#F26522">
 <link rel="icon" href="/assets/logo-school.png">
 <link rel="stylesheet" href="/app.css">
@@ -57,7 +57,7 @@
 </dialog>
 
 <script type="module">
-import { $, $$, api, esc, fmtDT, fmtLead, fmtMin, header, relTag, priTag, statusTag, REL, PRI } from "/common.js";
+import { $, $$, api, esc, fmtDT, fmtLead, fmtMin, header, relTag, priTag, statusTag, REL, PRI, SLA } from "/common.js";
 header("staff");
 let me, tab = "open", meta;
 
@@ -102,6 +102,12 @@ async function load() {
   $("#qEmpty").textContent = q.items.length ? "" : "ไม่มีรายการคำขอ";
 }
 
+function sopName(code) {
+  const sop = meta.sops?.find((x) => x.code === code);
+  if (sop) return `${sop.code} ${sop.title} (${meta.divisions[sop.division]})`;
+  return meta.other_codes?.[code] ? `${code} ${meta.other_codes[code]}` : code;
+}
+
 async function openDetail(id) {
   const r = await api(`/api/requests/${id}`);
   const isHead = me.role !== "staff";
@@ -122,8 +128,11 @@ async function openDetail(id) {
     </dl>
     <div class="ai-box">
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${relTag(r.ai_relevance)} ${priTag(r.ai_priority)}
-        <span class="tag">ระดับความเกี่ยวข้อง ${r.ai_relevance_score ?? "-"}/100</span><span class="tag">⏱ ${fmtMin(r.ai_est_minutes)}</span></div>
+        <span class="tag">ระดับความเกี่ยวข้อง ${r.ai_relevance_score ?? "-"}/100</span><span class="tag">⏱ ${fmtMin(r.ai_est_minutes)}</span>
+        ${r.ai_sla_level ? `<span class="tag">${esc(SLA[r.ai_sla_level] ?? r.ai_sla_level)}</span>` : ""}</div>
       <b>ผลการตรวจสอบเบื้องต้น</b><div><b>หมวดงาน:</b> ${esc(r.ai_category)}</div>
+      ${r.ai_sop_code ? `<div><b>มาตรฐานงาน:</b> ${esc(sopName(r.ai_sop_code))}</div>` : ""}
+      ${r.ai_sla_level ? `<div class="small muted"><b>มาตรฐาน SLA:</b> ${esc(meta.sla_levels?.[r.ai_sla_level]?.target ?? "")} (นับเวลาตั้งแต่รับเรื่องและออกเลข)</div>` : ""}
       <div><b>เหตุผล:</b> ${esc(r.ai_reason)}</div>
       <div><b>หน่วยงานที่ควรรับผิดชอบ:</b> ${esc(r.ai_suggested_owner)}</div>
       <div><b>ข้อเสนอแนะ:</b> ${esc(r.ai_advice)}</div>

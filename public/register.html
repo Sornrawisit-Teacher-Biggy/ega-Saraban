@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#F26522">
+<title>ทะเบียนหนังสือรับ–ส่ง — PWK e-Saraban ระบบสารบรรณอิเล็กทรอนิกส์</title>
+<link rel="icon" href="/assets/logo-school.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <div class="card hidden" id="needLogin">กรุณา <a href="/staff.html">เข้าสู่ระบบ</a> ก่อนใช้งานทะเบียนหนังสือ</div>
+  <div id="app" class="hidden">
+    <div class="row" style="align-items:end">
+      <div style="flex:2 1 340px">
+        <h1 style="margin:0">ทะเบียนหนังสือรับ–ส่งอิเล็กทรอนิกส์ <span class="muted small">(FM-GA-01)</span></h1>
+        <div class="muted small">ตามมาตรฐาน SOP-GA-01 งานธุรการและงานสารบรรณ · คู่มือ PWK-MAN-GA-001 v0.4</div>
+      </div>
+      <div class="actions no-print" style="flex:0 0 auto;margin:0">
+        <button class="primary" id="newIn">＋ ลงทะเบียนหนังสือรับ</button>
+        <button class="primary" id="newOut">＋ ออกเลขหนังสือส่ง</button>
+      </div>
+    </div>
+
+    <div class="grid kpi" style="margin:14px 0">
+      <div class="card kpi"><div class="l">📨 หนังสือรับเดือนนี้</div><div class="v" id="kIn">-</div><div class="small muted" id="kOut"></div></div>
+      <div class="card kpi gold"><div class="l">🎯 ส่งถึงเจ้าภาพทัน SLA (เป้าหมาย ≥ 95%)</div><div class="v" id="kSla">-</div><div class="meter"><span id="kSlaBar"></span></div><div class="small muted" id="kSlaNote"></div></div>
+      <div class="card kpi smoke"><div class="l">⏳ รอเกษียณ/ส่งต่อเจ้าภาพ</div><div class="v" id="kWait">-</div></div>
+      <div class="card kpi out"><div class="l">⏰ ค้างเกินกำหนด SLA</div><div class="v" id="kLate">-</div><div class="small muted">หัวหน้าฝ่ายอำนวยการตรวจทุกวันศุกร์</div></div>
+    </div>
+
+    <div class="card">
+      <div class="row no-print" style="align-items:center;margin-bottom:8px">
+        <div class="tabs" id="dirTabs" style="margin:0;flex:0 0 auto">
+          <button data-dir="in" class="on">📥 ทะเบียนหนังสือรับ</button>
+          <button data-dir="out">📤 ทะเบียนหนังสือส่ง</button>
+        </div>
+        <div class="tabs" id="viewTabs" style="margin:0;flex:0 0 auto">
+          <button data-view="open" class="on">ระหว่างดำเนินการ</button>
+          <button data-view="overdue">ค้างเกินกำหนด</button>
+          <button data-view="all">ทั้งหมด</button>
+          <button data-view="retention">ครบอายุการเก็บ</button>
+        </div>
+        <input id="q" placeholder="ค้นหา: เลขรับ ที่หนังสือ เรื่อง หน่วยงาน" style="flex:1 1 220px">
+        <button id="print" style="flex:0 0 auto">🖨️ พิมพ์ทะเบียน</button>
+      </div>
+      <div class="print-only"><h2 id="printTitle"></h2></div>
+      <p class="small muted" id="viewNote"></p>
+      <div style="overflow-x:auto"><table>
+        <thead id="thead"></thead>
+        <tbody id="tbody"></tbody>
+      </table></div>
+      <p class="muted small" id="empty"></p>
+    </div>
+  </div>
+</main>
+
+<!-- แบบลงทะเบียน -->
+<dialog id="formDlg">
+  <div class="dhead"><b id="formTitle"></b><button id="formClose" type="button">ปิด</button></div>
+  <form class="dbody" id="form">
+    <div id="replaceNote"></div>
+    <div class="row">
+      <div><label>ชั้นความเร็ว <span class="req">*</span></label><select name="speed_class" id="fSpeed"></select></div>
+      <div><label>ชั้นความลับ <span class="req">*</span></label><select name="secrecy" id="fSecrecy"></select></div>
+    </div>
+    <div class="paper-note hidden" id="topSecretNote">⛔ <b>หนังสือลับที่สุด</b> ห้ามส่งทางอีเมลหรือแอปพลิเคชันสนทนาโดยเด็ดขาด ระบบจะออกเลขทะเบียนให้เท่านั้น โดยไม่บันทึกเรื่องและไฟล์ ให้ดำเนินการแบบกระดาษ ปิดผนึกตามระเบียบว่าด้วยการรักษาความลับของทางราชการ</div>
+    <div class="paper-note hidden" id="secretNote">🔒 หนังสือมีชั้นความลับ: เก็บเข้าแฟ้มปกปิดจำกัดสิทธิ์ ห้ามถ่ายสำเนาหรือส่งผ่านช่องทางสื่อสารทั่วไป และห้ามแนบไฟล์ในระบบ</div>
+    <div class="in-only">
+      <div class="row">
+        <div><label>ช่องทางรับ <span class="req">*</span></label><select name="channel" id="fChannel"></select></div>
+        <div><label>วันเวลาที่หนังสือถึง <span class="hint">(ว่าง = เวลาปัจจุบัน; บันทึกย้อนหลังได้ไม่เกิน 7 วัน)</span></label><input type="datetime-local" name="received_at"></div>
+      </div>
+      <label>จาก (หน่วยงานผู้ส่ง) <span class="req">*</span></label><input name="from_org" list="orgList" maxlength="200" placeholder="เช่น สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาสุรินทร์">
+    </div>
+    <div class="out-only">
+      <label>ถึง (หน่วยงานผู้รับ) <span class="req">*</span></label><input name="to_org" list="orgList" maxlength="200">
+    </div>
+    <datalist id="orgList"><option value="สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาสุรินทร์"><option value="สำนักงานคณะกรรมการการศึกษาขั้นพื้นฐาน"><option value="อำเภอปราสาท"><option value="องค์การบริหารส่วนตำบลกังแอน"></datalist>
+    <div class="row">
+      <div><label>ที่ (เลขที่หนังสือ) <span class="hint" id="docNoHint"></span></label><input name="doc_no" maxlength="80" placeholder="เช่น ศธ 04303/ว 1234"></div>
+      <div><label>ลงวันที่</label><input type="date" name="doc_date"></div>
+    </div>
+    <div id="subjectWrap"><label>เรื่อง <span class="req">*</span></label><input name="subject" maxlength="300"></div>
+    <div class="row">
+      <div><label><span class="in-only">กลุ่มงาน/ฝ่ายที่ควรเป็นเจ้าภาพ (เสนอ)</span><span class="out-only">กลุ่มงานเจ้าของเรื่อง</span></label><select name="owner_department_id" id="fDept"><option value="">— ยังไม่ระบุ —</option></select></div>
+      <div class="in-only"><label>กำหนดส่ง/ครบกำหนดตามหนังสือ <span class="hint">(ถ้ามี เช่น เส้นตาย สพม.)</span></label><input type="datetime-local" name="external_deadline"></div>
+      <div class="out-only"><label>ผู้ลงนาม</label><input name="signer" maxlength="120" placeholder="ผู้อำนวยการ / ผู้ได้รับมอบอำนาจ"></div>
+    </div>
+    <div class="row">
+      <div><label>อายุการเก็บ</label><select name="retention_years"><option value="10">ไม่น้อยกว่า 10 ปี (ทั่วไป)</option><option value="20">ไม่น้อยกว่า 20 ปี (สำคัญทางกฎหมาย/การเงิน)</option><option value="0">เก็บตลอดไป</option></select></div>
+      <div id="fileWrap"><label>ลิงก์ไฟล์สแกน (PDF ≥150 dpi ใน Google Drive)</label><input name="file_url" type="url" placeholder="https://drive.google.com/..."></div>
+    </div>
+    <label>หมายเหตุ</label><textarea name="note" maxlength="1000" style="min-height:60px"></textarea>
+    <div class="error" id="formErr"></div>
+    <div class="actions"><button class="primary" id="formSubmit">บันทึกและออกเลข</button></div>
+  </form>
+</dialog>
+
+<!-- รายละเอียด -->
+<dialog id="dlg">
+  <div class="dhead"><b id="dTitle"></b><button id="dClose">ปิด</button></div>
+  <div class="dbody" id="dBody"></div>
+</dialog>
+
+<script type="module">
+import { $, $$, api, esc, fmtDT, header, todayBkk, LETTER_STATUS, SPEED, SECRET } from "/common.js";
+header("register");
+let meta, me, dir = "in", view = "open", replacesId = null;
+
+const VIEW_NOTE = {
+  open: "หนังสือที่ยังไม่ปิดงาน",
+  overdue: "หนังสือรับที่ยังไม่ส่งต่อเจ้าภาพและเลยกำหนด SLA (ใช้เป็นรายงานสรุปหนังสือค้างรายสัปดาห์)",
+  all: "ทุกรายการ (ล่าสุด 300 รายการ)",
+  retention: "บัญชีหนังสือที่ครบอายุการเก็บ ณ สิ้นปีปฏิทินนี้ — ใช้จัดทำบัญชีหนังสือขอทำลายเสนอคณะกรรมการทำลายหนังสือ",
+};
+const regNo = (r) => `${r.year_be}/${String(r.reg_no).padStart(4, "0")}`;
+const slaCell = (r) => {
+  if (r.direction !== "in") return r.sent_at ? `<span class="tag ok">ส่งแล้ว ${fmtDT(r.sent_at)}</span>` : "";
+  const due = `ส่งต่อภายใน ${fmtDT(r.forward_due_at)}`;
+  if (r.status === "cancelled") return "";
+  if (r.sla_met === true) return `<span class="tag ok">✓ ทัน SLA</span><div class="small muted">${due}</div>`;
+  if (r.sla_overdue) return `<span class="tag late">⏰ เกินกำหนด</span><div class="small muted">${due}</div>`;
+  return `<div class="small">${due}</div>${r.ack_due_at && !r.proposed_at && !r.forwarded_at ? `<div class="small muted">ยืนยันรับภายใน ${fmtDT(r.ack_due_at)}</div>` : ""}`;
+};
+
+async function loadSummary() {
+  const s = await api("/api/letters/summary");
+  $("#kIn").textContent = `${s.incoming} ฉบับ`;
+  $("#kOut").textContent = `หนังสือส่ง ${s.outgoing} ฉบับ`;
+  $("#kSla").textContent = s.on_time_pct == null ? "N/A" : `${s.on_time_pct.toFixed(1)}%`;
+  $("#kSlaBar").style.width = `${s.on_time_pct ?? 0}%`;
+  $("#kSlaNote").textContent = s.forwarded ? `ทันกำหนด ${s.on_time} จาก ${s.forwarded} ฉบับที่ส่งต่อแล้ว` : "ยังไม่มีหนังสือที่ส่งต่อในเดือนนี้ (รายงานเป็น N/A ตามหลักการวัดผล)";
+  $("#kWait").textContent = `${s.waiting} ฉบับ`;
+  $("#kLate").textContent = `${s.overdue} ฉบับ`;
+}
+
+async function load() {
+  $$("#dirTabs button").forEach((b) => b.classList.toggle("on", b.dataset.dir === dir));
+  $$("#viewTabs button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+  $("#viewNote").textContent = VIEW_NOTE[view];
+  $("#printTitle").textContent = `${dir === "in" ? "ทะเบียนหนังสือรับ" : "ทะเบียนหนังสือส่ง"} (FM-GA-01) — ${VIEW_NOTE[view]} · พิมพ์เมื่อ ${fmtDT(new Date().toISOString())}`;
+  const q = $("#q").value.trim();
+  const r = await api(`/api/letters?dir=${dir}&view=${view}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+  $("#thead").innerHTML = dir === "in"
+    ? "<tr><th>เลขรับ</th><th>วันเวลารับ</th><th>ที่ / ลงวันที่</th><th>จาก</th><th>เรื่อง</th><th>ชั้นความเร็ว</th><th>กำหนด SLA</th><th>เจ้าภาพ / ผู้รับเรื่อง</th><th>สถานะ</th></tr>"
+    : "<tr><th>เลขส่ง</th><th>วันที่</th><th>ที่</th><th>ถึง</th><th>เรื่อง</th><th>ชั้นความเร็ว</th><th>เจ้าของเรื่อง / ผู้ลงนาม</th><th>การส่ง</th><th>สถานะ</th></tr>";
+  $("#tbody").innerHTML = r.items.map((x) => `<tr class="click" data-id="${x.id}">
+    <td class="reg-no">${regNo(x)}</td>
+    <td class="small">${fmtDT(x.received_at)}</td>
+    <td class="small">${esc(x.doc_no ?? "-")}${x.doc_date ? `<div class="muted">${fmtDT(x.doc_date + "T00:00:00+07:00", false)}</div>` : ""}</td>
+    <td class="small">${esc(dir === "in" ? x.from_org : x.to_org)}</td>
+    <td>${esc(x.subject)}${SECRET[x.secrecy] ? ` <span class="tag">${SECRET[x.secrecy]}</span>` : ""}${x.external_deadline ? `<div class="small muted">ครบกำหนดตามหนังสือ ${fmtDT(x.external_deadline)}</div>` : ""}</td>
+    <td>${SPEED[x.speed_class] ?? ""}</td>
+    ${dir === "in"
+      ? `<td>${slaCell(x)}</td><td class="small">${esc(x.owner_department ?? "-")}${x.received_by ? `<div class="muted">รับเรื่อง: ${esc(x.received_by)}</div>` : ""}</td>`
+      : `<td class="small">${esc(x.owner_department ?? "-")}${x.signer ? `<div class="muted">ลงนาม: ${esc(x.signer)}</div>` : ""}</td><td>${slaCell(x)}</td>`}
+    <td class="small">${LETTER_STATUS[x.status] ?? esc(x.status)}</td></tr>`).join("");
+  $("#empty").textContent = r.items.length ? "" : "ไม่มีรายการ";
+}
+
+// ---------- แบบลงทะเบียน ----------
+function openForm(direction, prefill = {}) {
+  const f = $("#form");
+  f.reset();
+  f.dataset.dir = direction;
+  replacesId = prefill.replaces_id ?? null;
+  $("#formTitle").textContent = direction === "in" ? "ลงทะเบียนหนังสือรับ (FM-GA-01)" : "ออกเลขทะเบียนหนังสือส่ง (FM-GA-01)";
+  $$(".in-only", f).forEach((e) => e.classList.toggle("hidden", direction !== "in"));
+  $$(".out-only", f).forEach((e) => e.classList.toggle("hidden", direction !== "out"));
+  $("#docNoHint").textContent = direction === "out" ? "(ว่างไว้ = ใช้รหัสหนังสือของโรงเรียนต่อด้วยเลขทะเบียนส่ง)" : "";
+  $("#replaceNote").innerHTML = replacesId ? `<div class="notice warn">ลงทะเบียนฉบับแก้ไขแทนเลข ${esc(prefill.replaces_label)} ที่ยกเลิกแล้ว</div>` : "";
+  for (const [k, v] of Object.entries(prefill)) if (f.elements.namedItem(k) && v != null) f.elements.namedItem(k).value = v;
+  $("#formErr").textContent = "";
+  secrecyChanged();
+  $("#formDlg").showModal();
+}
+function secrecyChanged() {
+  const v = $("#fSecrecy").value;
+  $("#topSecretNote").classList.toggle("hidden", v !== "top_secret");
+  $("#secretNote").classList.toggle("hidden", v === "normal" || v === "top_secret");
+  $("#subjectWrap").classList.toggle("hidden", v === "top_secret");
+  $("#fileWrap").classList.toggle("hidden", v !== "normal");
+}
+$("#fSecrecy").onchange = secrecyChanged;
+$("#form").onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const data = Object.fromEntries(new FormData(f));
+  data.direction = f.dataset.dir;
+  if (replacesId) data.replaces_id = replacesId;
+  $("#formSubmit").disabled = true;
+  try {
+    const r = await api("/api/letters", { method: "POST", body: data });
+    $("#formDlg").close();
+    if (r.duplicate) alert(`หนังสือฉบับนี้ลงทะเบียนไว้แล้ว ใช้เลขรับเดิม ${regNo(r.letter)} (ระบบบันทึกการรับซ้ำไว้ในปูมบันทึก ไม่สร้างงานซ้ำ)`);
+    dir = r.letter.direction; view = "open";
+    await Promise.all([load(), loadSummary()]);
+    openDetail(r.letter.id);
+  } catch (err) {
+    $("#formErr").textContent = err.message;
+  } finally {
+    $("#formSubmit").disabled = false;
+  }
+};
+
+// ---------- รายละเอียดและการดำเนินการ ----------
+async function openDetail(id) {
+  const r = await api(`/api/letters/${id}`);
+  $("#dTitle").textContent = `${r.direction === "in" ? "เลขรับ" : "เลขส่ง"} ${regNo(r)}`;
+  const deptOpts = meta.departments.map((d) => `<option value="${d.id}" ${d.id === r.owner_department_id ? "selected" : ""}>${esc(d.name)}</option>`).join("");
+  const open = !["closed", "cancelled"].includes(r.status);
+  const act = [];
+  if (open && r.direction === "in" && r.status === "registered")
+    act.push(`<button data-act="propose">📤 บันทึกว่าเสนอผู้บริหารเกษียณสั่งการแล้ว</button>`);
+  if (open && r.direction === "in" && ["registered", "proposed"].includes(r.status))
+    act.push(`<details class="card" style="margin:8px 0"><summary><b>📬 ส่งต่อเจ้าภาพ (บันทึกการเกษียณสั่งการและผู้รับเรื่อง)</b></summary>
+      <label>กลุ่มงาน/ฝ่ายเจ้าภาพ <span class="req">*</span></label><select id="aDept"><option value="">— เลือก —</option>${deptOpts}</select>
+      <label>ผู้รับผิดชอบหลัก</label><input id="aPerson" maxlength="120" value="${esc(r.owner_person ?? "")}">
+      <label>ข้อความเกษียณสั่งการของผู้บริหาร</label><textarea id="aOrder" maxlength="1000" style="min-height:60px"></textarea>
+      <label>ชื่อผู้รับเรื่อง <span class="req">*</span> <span class="hint">(แทนลายมือชื่อในสมุดส่งเอกสาร)</span></label><input id="aRecv" maxlength="120">
+      <div class="actions"><button class="primary" data-act="forward">ยืนยันส่งต่อเจ้าภาพ</button></div></details>`);
+  if (open && r.direction === "out" && r.status === "registered")
+    act.push(`<details class="card" style="margin:8px 0"><summary><b>🚚 บันทึกการส่งหนังสือ</b></summary>
+      <label>หลักฐานการส่ง <span class="req">*</span></label><input id="aEvidence" maxlength="300" placeholder="เช่น ส่งทาง AMSS++ เลขรับปลายทาง 1234 / ไปรษณีย์ลงทะเบียน EF123456789TH">
+      <div class="actions"><button class="primary" data-act="send">บันทึกการส่ง</button></div></details>`);
+  if (open && (r.status === "forwarded" || r.status === "sent" || (r.direction === "out" && r.status === "registered")))
+    act.push(`<details class="card" style="margin:8px 0"><summary><b>✅ ปิดงาน</b></summary>
+      <label>${r.direction === "in" ? "ผลการดำเนินงาน/รายงานปิดกำหนดเวลาของเจ้าภาพ" : "หลักฐานยืนยันการรับจากปลายทาง และการเก็บสำเนาคู่ฉบับ"}</label><input id="aClose" maxlength="500">
+      <div class="actions"><button class="primary" data-act="close">ปิดงาน</button></div></details>`);
+  if (open && r.secrecy === "normal")
+    act.push(`<details class="card" style="margin:8px 0"><summary><b>📎 แนบ/เปลี่ยนลิงก์ไฟล์สแกน</b></summary>
+      <p class="small muted">ตั้งชื่อไฟล์ตามมาตรฐาน <code>${esc(r.file_name)}</code> แล้วอัปโหลดเข้าคลังเอกสาร Google Drive</p>
+      <input id="aFile" type="url" placeholder="https://drive.google.com/..."><div class="actions"><button data-act="attach">บันทึกลิงก์</button></div></details>`);
+  if (open)
+    act.push(`<details class="card" style="margin:8px 0"><summary><b>🚫 ยกเลิก / แก้ไขโดยออกเลขใหม่</b></summary>
+      <p class="small muted">ตามจุดควบคุม SOP-GA-01: ห้ามแก้ไขหนังสือที่ออกเลขแล้วโดยพลการ หากผิดพลาดให้ยกเลิกพร้อมเหตุผล แล้วลงทะเบียนฉบับแก้ไขอ้างอิงเลขเดิม</p>
+      <label>เหตุผลการยกเลิก <span class="req">*</span></label><input id="aCancel" maxlength="500">
+      <div class="actions"><button class="danger" data-act="cancel">ยกเลิกเลขนี้</button><button class="danger" data-act="cancel-redo">ยกเลิกและลงทะเบียนฉบับแก้ไข</button></div></details>`);
+
+  $("#dBody").innerHTML = `
+    ${r.secrecy === "top_secret" ? `<div class="paper-note">⛔ หนังสือลับที่สุด: ระบบเก็บเฉพาะเลขทะเบียน ดำเนินการแบบกระดาษเท่านั้น</div>` : ""}
+    <dl class="kv">
+      <dt>${r.direction === "in" ? "เลขทะเบียนรับ" : "เลขทะเบียนส่ง"}</dt><dd class="reg-no">${regNo(r)}</dd>
+      <dt>สถานะ</dt><dd>${LETTER_STATUS[r.status] ?? esc(r.status)}${r.cancel_reason ? ` — ${esc(r.cancel_reason)}` : ""}</dd>
+      <dt>${r.direction === "in" ? "วันเวลาที่หนังสือถึง" : "วันที่ออกเลข"}</dt><dd>${fmtDT(r.received_at)}${r.direction === "in" ? ` · ${esc(meta.channels.find((c) => c.key === r.channel)?.label ?? r.channel)}` : ""}</dd>
+      <dt>ที่ / ลงวันที่</dt><dd>${esc(r.doc_no ?? "-")}${r.doc_date ? ` · ${fmtDT(r.doc_date + "T00:00:00+07:00", false)}` : ""}</dd>
+      <dt>${r.direction === "in" ? "จาก" : "ถึง"}</dt><dd>${esc((r.direction === "in" ? r.from_org : r.to_org) ?? "-")}</dd>
+      <dt>เรื่อง</dt><dd><b>${esc(r.subject)}</b></dd>
+      <dt>ชั้นความเร็ว / ความลับ</dt><dd>${SPEED[r.speed_class] ?? ""} ${SECRET[r.secrecy] || "ไม่มีชั้นความลับ"}</dd>
+      ${r.direction === "in" ? `<dt>กำหนดเวลา (SLA ภายใน)</dt><dd>${slaCell(r)}<div class="small muted">เริ่มนับ ${fmtDT(r.sla_clock_start)}</div></dd>` : ""}
+      ${r.external_deadline ? `<dt>ครบกำหนดตามหนังสือ</dt><dd>${fmtDT(r.external_deadline)} <span class="small muted">(เส้นตายบังคับ ห้ามขยาย)</span></dd>` : ""}
+      <dt>${r.direction === "in" ? "เจ้าภาพ" : "เจ้าของเรื่อง"}</dt><dd>${esc(r.owner_department ?? "-")}${r.owner_person ? ` · ${esc(r.owner_person)}` : ""}</dd>
+      ${r.director_order ? `<dt>เกษียณสั่งการ</dt><dd>${esc(r.director_order)}</dd>` : ""}
+      ${r.received_by ? `<dt>ผู้รับเรื่อง</dt><dd>${esc(r.received_by)} · ${fmtDT(r.forwarded_at)}</dd>` : ""}
+      ${r.signer ? `<dt>ผู้ลงนาม</dt><dd>${esc(r.signer)}</dd>` : ""}
+      ${r.sent_evidence ? `<dt>หลักฐานการส่ง</dt><dd>${esc(r.sent_evidence)} · ${fmtDT(r.sent_at)}</dd>` : ""}
+      ${r.close_note || r.closed_at ? `<dt>ปิดงาน</dt><dd>${fmtDT(r.closed_at)} ${esc(r.close_note ?? "")}</dd>` : ""}
+      <dt>ไฟล์</dt><dd>${r.file_url ? `<a href="${esc(r.file_url)}" target="_blank" rel="noopener">เปิดไฟล์</a>` : "-"} <span class="small muted">ชื่อมาตรฐาน ${esc(r.file_name)}</span></dd>
+      <dt>อายุการเก็บ</dt><dd>${r.retention_years ? `ไม่น้อยกว่า ${r.retention_years} ปี (ครบปี พ.ศ. ${r.year_be + r.retention_years})` : "เก็บตลอดไป"}</dd>
+      ${r.note ? `<dt>หมายเหตุ</dt><dd>${esc(r.note)}</dd>` : ""}
+      <dt>ผู้ลงทะเบียน</dt><dd>${esc(r.created_by_name ?? "-")} · ${fmtDT(r.registered_at)}</dd>
+    </dl>
+    <div class="error" id="aErr"></div>
+    ${act.join("")}
+    <h3 style="margin-top:14px">ปูมบันทึกการดำเนินการ (Audit Log)</h3>
+    <ul class="timeline">${r.events.map((e) => `<li>${fmtDT(e.created_at)} — ${esc(e.actor)}: ${esc(e.action)}${e.note ? ` (${esc(e.note)})` : ""}</li>`).join("")}</ul>`;
+  $("#dBody").onclick = async (ev) => {
+    const b = ev.target.closest("button[data-act]");
+    if (!b) return;
+    const a = b.dataset.act;
+    const payload = { action: a === "cancel-redo" ? "cancel" : a };
+    if (a === "forward") Object.assign(payload, { owner_department_id: $("#aDept").value, owner_person: $("#aPerson").value, director_order: $("#aOrder").value, received_by: $("#aRecv").value });
+    if (a === "send") payload.note = $("#aEvidence").value;
+    if (a === "close") payload.note = $("#aClose").value;
+    if (a === "attach") payload.file_url = $("#aFile").value;
+    if (a.startsWith("cancel")) payload.note = $("#aCancel").value;
+    b.disabled = true;
+    try {
+      await api(`/api/letters/${id}/action`, { method: "POST", body: payload });
+      await Promise.all([load(), loadSummary()]);
+      if (a === "cancel-redo") {
+        $("#dlg").close();
+        openForm(r.direction, {
+          replaces_id: r.id, replaces_label: regNo(r), speed_class: r.speed_class, secrecy: r.secrecy, channel: r.channel,
+          from_org: r.from_org, to_org: r.to_org, doc_no: r.doc_no, doc_date: r.doc_date,
+          subject: r.secrecy === "top_secret" ? "" : r.subject, owner_department_id: r.owner_department_id ?? "", signer: r.signer, retention_years: r.retention_years,
+        });
+      } else openDetail(id);
+    } catch (err) {
+      $("#aErr").textContent = err.message;
+      b.disabled = false;
+    }
+  };
+  if (!$("#dlg").open) $("#dlg").showModal();
+}
+
+async function init() {
+  const s = await api("/api/session");
+  if (!s.user) { $("#needLogin").classList.remove("hidden"); return; }
+  me = s.user;
+  meta = await api("/api/meta");
+  $("#fSpeed").innerHTML = [...meta.speed_classes].reverse().map((x) => `<option value="${x.key}" ${x.key === "normal" ? "selected" : ""}>${x.label}</option>`).join("");
+  $("#fSecrecy").innerHTML = meta.secrecy.map((x) => `<option value="${x.key}">${x.label}</option>`).join("");
+  $("#fChannel").innerHTML = meta.channels.map((x) => `<option value="${x.key}">${x.label}</option>`).join("");
+  $("#fDept").innerHTML += meta.departments.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
+  $("#app").classList.remove("hidden");
+  await Promise.all([load(), loadSummary()]);
+  const hid = Number(location.hash.slice(1));
+  if (hid) { history.replaceState(null, "", location.pathname); openDetail(hid); }
+}
+$("#newIn").onclick = () => openForm("in");
+$("#newOut").onclick = () => openForm("out", { doc_date: todayBkk() });
+$("#formClose").onclick = () => $("#formDlg").close();
+$("#dClose").onclick = () => $("#dlg").close();
+$("#dirTabs").onclick = (e) => { const b = e.target.closest("button[data-dir]"); if (b) { dir = b.dataset.dir; load(); } };
+$("#viewTabs").onclick = (e) => { const b = e.target.closest("button[data-view]"); if (b) { view = b.dataset.view; load(); } };
+$("#tbody").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openDetail(Number(tr.dataset.id)); };
+let qt; $("#q").oninput = () => { clearTimeout(qt); qt = setTimeout(load, 300); };
+$("#print").onclick = () => print();
+init().catch((e) => alert(e.message));
+</script>
+</body>
+</html>

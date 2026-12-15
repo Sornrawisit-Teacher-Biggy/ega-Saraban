@@ -6,6 +6,11 @@ import { buildReport } from "./reports.ts";
 import { buildDashboard } from "./dashboard.ts";
 import { SPEED_CLASSES, TASK_TYPES, type ScreenInput, type SpeedClass } from "./rules.ts";
 import { bkkDate, bkkLocalToIso, bkkMidnight, hashPin, nowIso, randomToken, timingSafeEqual, type Period } from "./util.ts";
+import { body, getSettings, HttpError, int, json, requireStaff, str, currentStaff, type Role, type StaffUser } from "./http.ts";
+import { handleLetters } from "./letters.ts";
+import { ensureManualKb } from "./kb-manual.ts";
+import { CHANNELS, SECRECY } from "./saraban.ts";
+import { DIVISIONS, OTHER_CODES, SLA_LEVELS, SOPS } from "./sop.ts";
 
 export interface Env {
   DB: D1Database;
@@ -15,45 +20,6 @@ export interface Env {
   ANTHROPIC_BASE_URL?: string; // ไม่บังคับ เช่น Cloudflare AI Gateway
   ADMIN_PASSWORD?: string; // secret: รหัสผ่านบัญชี "admin" (เจ้าหน้าที่สำนักงาน) สร้างอัตโนมัติครั้งแรก
   SCHOOL_NAME?: string;
-}
-
-type Role = "staff" | "head" | "admin";
-interface StaffUser { id: number; username: string; display_name: string; role: Role; daily_capacity_min: number }
-
-class HttpError extends Error {
-  constructor(public status: number, message: string) { super(message); }
-}
-
-const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", ...headers } });
-
-async function body<T = Record<string, unknown>>(req: Request): Promise<T> {
-  try { return (await req.json()) as T; } catch { throw new HttpError(400, "รูปแบบข้อมูลไม่ถูกต้อง"); }
-}
-
-const str = (v: unknown, max = 500) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-const int = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && v !== "" && v != null ? Math.round(n) : null; };
-
-async function getSettings(db: D1Database): Promise<Record<string, string>> {
-  const { results } = await db.prepare("SELECT key, value FROM settings").all<{ key: string; value: string }>();
-  return Object.fromEntries(results.map((r) => [r.key, r.value]));
-}
-
-async function currentStaff(req: Request, db: D1Database): Promise<StaffUser | null> {
-  const m = /(?:^|;\s*)sid=([^;]+)/.exec(req.headers.get("cookie") ?? "");
-  if (!m) return null;
-  return db
-    .prepare(`SELECT u.id, u.username, u.display_name, u.role, u.daily_capacity_min FROM sessions s
-              JOIN staff_users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at > ? AND u.active=1`)
-    .bind(m[1], nowIso())
-    .first<StaffUser>();
-}
-
-async function requireStaff(req: Request, db: D1Database, roles: Role[] = ["staff", "head", "admin"]): Promise<StaffUser> {
-  const u = await currentStaff(req, db);
-  if (!u) throw new HttpError(401, "กรุณาเข้าสู่ระบบ");
-  if (!roles.includes(u.role)) throw new HttpError(403, "ท่านไม่มีสิทธิ์ดำเนินการในส่วนนี้");
-  return u;
 }
 
 async function requireRequester(req: Request, db: D1Database) {
@@ -119,6 +85,12 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const p = url.pathname.replace(/\/+$/, "");
   const method = req.method;
 
+  // ---------- ทะเบียนหนังสือรับ–ส่ง (FM-GA-01) ----------
+  if (p.startsWith("/api/letters")) {
+    const r = await handleLetters(req, db, url, p);
+    if (r) return r;
+  }
+
   // ---------- สาธารณะ ----------
   if (p === "/api/meta" && method === "GET") {
     const [{ results: departments }, settings, staffCount] = await Promise.all([
@@ -131,6 +103,12 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       departments,
       task_types: TASK_TYPES.map(({ key, label }) => ({ key, label })),
       speed_classes: SPEED_CLASSES,
+      secrecy: SECRECY,
+      channels: CHANNELS,
+      sops: SOPS.map(({ code, division, title, form }) => ({ code, division, title, form })),
+      divisions: DIVISIONS,
+      other_codes: OTHER_CODES,
+      sla_levels: SLA_LEVELS,
       min_lead_hours: Number(settings.min_lead_hours ?? 24),
       setup_needed: (staffCount?.n ?? 0) === 0 && !(await ensureBootstrap(db, env)),
       ai_enabled: Boolean(env.ANTHROPIC_API_KEY),
@@ -206,11 +184,11 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
         const res = await db
           .prepare(`INSERT INTO requests (code, requester_id, requester_department_id, for_department_id, task_type, title, detail, quantity, doc_link,
                     ordered_at, due_at, lead_hours, is_rush, ai_relevance, ai_relevance_score, ai_priority, ai_category, ai_reason, ai_references,
-                    ai_suggested_owner, ai_est_minutes, ai_advice, ai_source, needs_head_approval, speed_class, ordered_by, quantity_unit, certified)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1) RETURNING id`)
+                    ai_suggested_owner, ai_est_minutes, ai_advice, ai_source, needs_head_approval, speed_class, ordered_by, quantity_unit, certified, ai_sop_code, ai_sla_level)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?) RETURNING id`)
           .bind(code, who.id, who.department_id, for_department_id, task_type, title, detail, quantity, str(b.doc_link, 500),
             ordered_at, due_at, lead_hours, is_rush, ai.relevance, ai.relevance_score, ai.priority, ai.category, ai.reason,
-            JSON.stringify(ai.references), ai.suggested_owner, ai.est_minutes, ai.advice, ai.source, needs_head, speed_class, ordered_by || null, quantity_unit || null)
+            JSON.stringify(ai.references), ai.suggested_owner, ai.est_minutes, ai.advice, ai.source, needs_head, speed_class, ordered_by || null, quantity_unit || null, ai.sop_code, ai.sla_level)
           .first<{ id: number }>();
         id = res?.id;
       } catch (e) {
@@ -388,9 +366,9 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       dueAtText: new Date(Date.parse(cur.due_at) + 7 * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " น.",
     }, await activeKb(db), env.ANTHROPIC_API_KEY, env.CLAUDE_MODEL || "claude-opus-5-5", env.ANTHROPIC_BASE_URL);
     await db.prepare(`UPDATE requests SET ai_relevance=?, ai_relevance_score=?, ai_priority=?, ai_category=?, ai_reason=?, ai_references=?,
-        ai_suggested_owner=?, ai_est_minutes=?, ai_advice=?, ai_source=?, updated_at=? WHERE id=?`)
+        ai_suggested_owner=?, ai_est_minutes=?, ai_advice=?, ai_source=?, ai_sop_code=?, ai_sla_level=?, updated_at=? WHERE id=?`)
       .bind(ai.relevance, ai.relevance_score, ai.priority, ai.category, ai.reason, JSON.stringify(ai.references), ai.suggested_owner,
-        ai.est_minutes, ai.advice, ai.source, nowIso(), id).run();
+        ai.est_minutes, ai.advice, ai.source, ai.sop_code, ai.sla_level, nowIso(), id).run();
     await logEvent(db, id, "system", "rescreened", ai.error ?? ai.source);
     return json(await db.prepare(`${REQUEST_SELECT} WHERE rq.id=?`).bind(id).first());
   }
@@ -399,7 +377,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     await requireStaff(req, db);
     const date = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("date") ?? "") ? url.searchParams.get("date")! : bkkDate();
     const days = Math.min(31, Math.max(7, Number(url.searchParams.get("days")) || 14));
-    return json(await buildDashboard(db, date, days));
+    return json(await buildDashboard(db, date, days, url.searchParams.get("source") === "letters" ? "letters" : "requests"));
   }
 
   if (p === "/api/reports" && method === "GET") {
@@ -420,7 +398,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       .bind(bkkMidnight(from).toISOString(), bkkMidnight(to).toISOString()).all<Record<string, unknown>>();
     const cols = ["code", "ordered_at", "due_at", "lead_hours", "requester_name", "requester_position", "requester_department", "for_department",
       "task_type", "speed_class", "ordered_by", "title", "detail", "quantity", "quantity_unit", "ai_relevance", "ai_relevance_score", "ai_priority", "ai_category", "ai_reason", "ai_suggested_owner",
-      "ai_est_minutes", "ai_source", "is_rush", "needs_head_approval", "status", "decision_by_name", "decision_note", "completed_at", "actual_minutes"];
+      "ai_est_minutes", "ai_sop_code", "ai_sla_level", "ai_source", "is_rush", "needs_head_approval", "status", "decision_by_name", "decision_note", "completed_at", "actual_minutes"];
     const esc = (v: unknown) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const csv = "﻿" + [cols.join(","), ...results.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n");
     return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="requests-${from}-${to}.csv"` } });
@@ -503,6 +481,15 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     const stmts = allowed.filter((k) => b[k] !== undefined).map((k) =>
       db.prepare("INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(k, String(int(b[k]) ?? 0)));
     stmts.push(...extra);
+    const upsert = (k: string, v: string) => db.prepare("INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(k, v);
+    // เลขที่หนังสือส่งของสถานศึกษา เช่น "ศธ 04xxx.xxx/" (ระบบต่อท้ายด้วยเลขทะเบียนส่ง)
+    if (typeof b.doc_prefix === "string") stmts.push(upsert("doc_prefix", str(b.doc_prefix, 40)));
+    // วันหยุดราชการ (ใช้คำนวณ SLA วันทำการ) รูปแบบ YYYY-MM-DD คั่นด้วยจุลภาค/ขึ้นบรรทัดใหม่
+    if (typeof b.holidays === "string") {
+      const days = str(b.holidays, 4000).split(/[\s,]+/).filter(Boolean);
+      if (days.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d))) throw new HttpError(400, "วันหยุดต้องอยู่ในรูปแบบ ปปปป-ดด-วว (ค.ศ.) คั่นด้วยจุลภาค");
+      stmts.push(upsert("holidays", days.join(",")));
+    }
     if (stmts.length) await db.batch(stmts);
     return json(await getSettings(db));
   }
@@ -518,6 +505,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   throw new HttpError(404, "ไม่พบรายการที่ร้องขอ");
 }
 
+let manualKb: Promise<void> | null = null;
+
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
@@ -529,6 +518,8 @@ export default {
     }
     try {
       await ensureSchema(env.DB);
+      manualKb ??= ensureManualKb(env.DB).catch((e) => { manualKb = null; throw e; });
+      await manualKb;
       return await handleApi(req, env, url);
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);

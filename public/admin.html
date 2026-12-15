@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ตั้งค่าระบบ — ระบบสารบรรณงานบริหารทั่วไปอิเล็กทรอนิกส์</title>
+<title>ตั้งค่าระบบ — PWK e-Saraban ระบบสารบรรณอิเล็กทรอนิกส์</title>
 <meta name="theme-color" content="#F26522">
 <link rel="icon" href="/assets/logo-school.png">
 <link rel="stylesheet" href="/app.css">
@@ -28,12 +28,14 @@
     <h1>การตั้งค่าระบบ</h1>
 
     <section class="card">
-      <h2>หลักเกณฑ์การรับคำขอ</h2>
+      <h2>หลักเกณฑ์การรับคำขอและทะเบียนหนังสือ</h2>
       <form id="settingsForm" class="row">
         <div><label>ระยะเวลายื่นล่วงหน้าขั้นต่ำ (ชั่วโมง)</label><input name="min_lead_hours" type="number" min="0"></div>
         <div><label>อัตรากำลังเจ้าหน้าที่ต่อวัน (นาที)</label><input name="daily_capacity_min" type="number" min="30"></div>
         <div><label>คำขอนอกขอบข่ายต้องผ่านหัวหน้ากลุ่ม</label><select name="require_head_for_out_of_scope"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
         <div><label>คำขอกระชั้นชิดต้องผ่านหัวหน้ากลุ่ม</label><select name="require_head_for_rush"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
+        <div><label>รหัสหนังสือส่งของสถานศึกษา <span class="hint">(ระบบต่อท้ายด้วยเลขทะเบียนส่ง เช่น "ศธ 04xxx.xxx/")</span></label><input name="doc_prefix" maxlength="40"></div>
+        <div style="flex:2 1 320px"><label>วันหยุดราชการ <span class="hint">(ใช้คำนวณ SLA วันทำการ รูปแบบ 2026-12-31 คั่นด้วยจุลภาค)</span></label><input name="holidays" maxlength="4000"></div>
         <div style="flex:1 1 100%"><label>ลิงก์คลังเอกสาร (โฟลเดอร์ Google Drive)</label><input name="archive_folder_url" type="url" placeholder="https://drive.google.com/drive/folders/..."></div>
         <div style="flex:0 0 auto"><button class="primary">บันทึก</button></div>
       </form>

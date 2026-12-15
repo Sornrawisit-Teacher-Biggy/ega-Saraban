@@ -254,3 +254,18 @@ label.check input { width: auto; margin-top: 5px; }
 .kpi.card.smoke { border-top-color: var(--smoke); }
 .kpi.card.out { border-top-color: var(--series-out); }
 .kpi .v { color: var(--orange-d); }
+
+/* ชั้นความเร็วหนังสือ (ใช้คู่กับข้อความเสมอ) */
+.tag.sp-3 { background: #B94A12; color: #fff; border-color: transparent; }
+.tag.sp-2 { background: var(--orange); color: #fff; border-color: transparent; }
+.tag.sp-1 { background: var(--peach); color: var(--orange-dd); }
+.tag.late { background: #FFEDEA; color: #A3300B; border-color: #F6C4B8; }
+.tag.ok { background: #EAF7EF; color: #237A4B; border-color: #BFE5CC; }
+.hero h2 .en { color: var(--orange-d); white-space: nowrap; }
+.reg-no { font: 700 17px "Prompt", sans-serif; color: var(--orange-d); white-space: nowrap; }
+.paper-note { border: 1.5px dashed var(--gold); background: var(--gold-50); border-radius: 12px; padding: 10px 14px; font-size: 14px; }
+@media print {
+  .print-only { display: block !important; }
+  table { font-size: 12px; }
+}
+.print-only { display: none; }

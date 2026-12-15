@@ -1,4 +1,5 @@
 // ตัวคัดกรองแบบกฎ (ใช้เมื่อไม่มี API key หรือเรียก AI ไม่สำเร็จ) — ทำงานได้เสมอ ไม่ต้องพึ่งอินเทอร์เน็ต
+import { matchSop, type SlaLevel } from "./sop.ts";
 
 export type Relevance = "in_scope" | "partial" | "out_of_scope";
 export type Priority = "urgent" | "high" | "normal" | "low";
@@ -37,8 +38,18 @@ export interface ScreenResult {
   suggested_owner: string;
   est_minutes: number;
   advice: string;
+  /** รหัสมาตรฐานงาน SOP-GA-01..18 หรือ OUT-ACA/OUT-BUD/OUT-PER/PERSONAL */
+  sop_code: string;
+  /** ระดับ SLA ภายใน P1–P4 ตามคู่มือข้อ 2.4 */
+  sla_level: SlaLevel;
   source: "claude" | "rules";
 }
+
+/** ประเภทงาน → SOP หลักที่เกี่ยวข้อง */
+export const TASK_SOP: Record<string, string> = {
+  saraban_inout: "SOP-GA-01", official_letter: "SOP-GA-01", order_announce: "SOP-GA-01", doc_search: "SOP-GA-01",
+  copy_scan: "SOP-GA-01", meeting: "SOP-GA-02", pr: "SOP-GA-07", facility: "SOP-GA-09", personal: "PERSONAL",
+};
 
 export const TASK_TYPES: { key: string; label: string; scope: Relevance; minutes: number }[] = [
   { key: "saraban_inout", label: "งานสารบรรณ: ลงทะเบียนรับ-ส่งหนังสือราชการ", scope: "in_scope", minutes: 20 },
@@ -61,10 +72,10 @@ const IN_SCOPE_KW = [
   "ควบคุมภายใน", "สารสนเทศ", "เขตพื้นที่", "สพป", "สพม", "สพฐ", "ต้นสังกัด", "ผู้อำนวยการสั่ง", "ผอ.สั่ง",
 ];
 
-const OUT_GROUPS: { owner: string; kw: string[] }[] = [
-  { owner: "กลุ่มบริหารวิชาการ", kw: ["แผนการสอน", "หลักสูตร", "ผลการเรียน", "ปพ.", "ปพ5", "ตารางสอน", "ข้อสอบ", "วัดผล", "ทะเบียนนักเรียน", "นิเทศ", "sar", "ประกันคุณภาพ"] },
-  { owner: "กลุ่มบริหารงบประมาณ", kw: ["พัสดุ", "จัดซื้อ", "จัดจ้าง", "เบิกจ่าย", "การเงิน", "บัญชี", "ใบเสร็จ", "ฎีกา", "งบประมาณ"] },
-  { owner: "กลุ่มบริหารงานบุคคล", kw: ["ใบลา", "การลา", "วิทยฐานะ", "ประเมินผลการปฏิบัติงาน", "เลื่อนเงินเดือน", "ทะเบียนประวัติ", "ก.พ.7", "pa", "ว.9"] },
+const OUT_GROUPS: { owner: string; code: string; kw: string[] }[] = [
+  { owner: "กลุ่มบริหารวิชาการ", code: "OUT-ACA", kw: ["แผนการสอน", "หลักสูตร", "ผลการเรียน", "ปพ.", "ปพ5", "ตารางสอน", "ข้อสอบ", "วัดผล", "ทะเบียนนักเรียน", "นิเทศ", "sar", "ประกันคุณภาพ"] },
+  { owner: "กลุ่มบริหารงบประมาณ", code: "OUT-BUD", kw: ["พัสดุ", "จัดซื้อ", "จัดจ้าง", "เบิกจ่าย", "การเงิน", "บัญชี", "ใบเสร็จ", "ฎีกา", "งบประมาณ"] },
+  { owner: "กลุ่มบริหารงานบุคคล", code: "OUT-PER", kw: ["ใบลา", "การลา", "วิทยฐานะ", "ประเมินผลการปฏิบัติงาน", "เลื่อนเงินเดือน", "ทะเบียนประวัติ", "ก.พ.7", "pa", "ว.9"] },
 ];
 
 const PERSONAL_KW = ["ส่วนตัว", "ของตัวเอง", "ผลงานของ", "ทำผลงาน", "เลื่อนวิทยฐานะ", "เอกสารการสอนของ", "ใบงานของ", "งานลูก", "งานบ้าน"];
@@ -83,6 +94,7 @@ export function screenByRules(i: ScreenInput): ScreenResult {
   let score = relevance === "in_scope" ? 80 : relevance === "partial" ? 50 : 15;
   let owner = "กลุ่มบริหารทั่วไป";
   const reasons: string[] = [`ประเภทงาน "${type.label}"`];
+  let sop = TASK_SOP[type.key] ?? matchSop(text)?.code ?? "SOP-GA-01";
   const refs: string[] = [];
 
   const inHits = includesAny(text, IN_SCOPE_KW);
@@ -98,6 +110,7 @@ export function screenByRules(i: ScreenInput): ScreenResult {
     if (hits.length) {
       score -= 25;
       owner = g.owner;
+      sop = g.code;
       reasons.push(`เนื้องานเกี่ยวกับ ${hits.slice(0, 3).join(", ")} ซึ่งเป็นภารกิจของ${g.owner}`);
       refs.push("ขอบข่ายงานกลุ่มบริหารทั่วไป (หมายเหตุการแบ่งความรับผิดชอบ)");
       if (relevance === "in_scope") relevance = "partial";
@@ -111,6 +124,7 @@ export function screenByRules(i: ScreenInput): ScreenResult {
     relevance = "out_of_scope";
     score = Math.min(score, 10);
     owner = "ผู้ยื่นคำขอดำเนินการเอง";
+    sop = "PERSONAL";
     reasons.push("เป็นงานเฉพาะบุคคล มิใช่ภาระงานของเจ้าหน้าที่กลุ่มบริหารทั่วไป");
   }
 
@@ -142,6 +156,8 @@ export function screenByRules(i: ScreenInput): ScreenResult {
     advice.push(`ยื่นคำขอล่วงหน้าเพียง ${i.leadHours.toFixed(1)} ชั่วโมง น้อยกว่าที่กำหนด (${i.minLeadHours} ชั่วโมง)` +
       (relevance === "in_scope" ? " เนื่องจากเป็นงานในขอบข่าย ให้ดำเนินการตามความเร่งด่วน" : " จึงต้องเสนอหัวหน้ากลุ่มบริหารทั่วไปพิจารณา"));
   if (relevance === "out_of_scope") advice.push(`ควรประสาน${owner}เพื่อดำเนินการ`);
+  if (sop === "OUT-BUD")
+    advice.push("ตามเส้นแบ่งอำนาจข้ามกลุ่ม กลุ่มบริหารทั่วไปห้ามจัดซื้อจัดจ้างหรือก่อหนี้ผูกพันเอง ให้จัดทำรายละเอียดความต้องการตามแบบ FM-GA-02 ส่งกลุ่มบริหารงบประมาณ");
   if (relevance === "partial") advice.push("รับดำเนินการได้เมื่อไม่กระทบภาระงานหลัก และควรได้รับความเห็นชอบจากหัวหน้ากลุ่ม");
 
   return {
@@ -154,6 +170,8 @@ export function screenByRules(i: ScreenInput): ScreenResult {
     suggested_owner: owner,
     est_minutes: minutes,
     advice: advice.join(" • ") || "อยู่ในขอบข่ายงาน ให้ดำเนินการตามลำดับความสำคัญ",
+    sop_code: sop,
+    sla_level: priority === "urgent" ? "P2" : priority === "low" ? "P4" : "P3",
     source: "rules",
   };
 }

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#F26522">
-<title>แดชบอร์ด — ระบบสารบรรณงานบริหารทั่วไปอิเล็กทรอนิกส์</title>
+<title>แดชบอร์ด — PWK e-Saraban ระบบสารบรรณอิเล็กทรอนิกส์</title>
 <link rel="icon" href="/assets/logo-school.png">
 <link rel="stylesheet" href="/app.css">
 </head>
@@ -15,6 +15,10 @@
     <div class="row" style="align-items:end">
       <div style="flex:2 1 320px">
         <h1 style="margin:0">แดชบอร์ดหนังสือและงานที่สั่งเข้ามาประจำวัน</h1>
+        <div class="tabs no-print" id="srcTabs" style="margin:8px 0 2px">
+          <button data-src="requests" class="on">📝 คำขอรับบริการ (ตามฝ่ายผู้ส่ง)</button>
+          <button data-src="letters">📨 หนังสือรับ FM-GA-01 (ตามเจ้าภาพ)</button>
+        </div>
         <div class="muted" id="label"></div>
       </div>
       <div class="actions no-print" style="flex:0 0 auto;margin:0">
@@ -29,20 +33,16 @@
     </div>
 
     <div class="grid kpi" style="margin:14px 0">
-      <div class="card kpi"><div class="l">📨 หนังสือ/งานที่เข้ามาทั้งสิ้น</div><div class="v" id="kTotal">-</div><div class="small muted" id="kAvg"></div></div>
-      <div class="card kpi gold"><div class="l">🏢 จำนวนฝ่าย/กลุ่มงานที่ส่งเข้ามา</div><div class="v" id="kDepts">-</div><div class="small muted" id="kTop"></div></div>
-      <div class="card kpi out"><div class="l">🛡️ อยู่นอกขอบข่ายงาน</div><div class="v" id="kOut">-</div><div class="small muted" id="kOutPct"></div></div>
-      <div class="card kpi smoke"><div class="l">⏳ ยังรอพิจารณา</div><div class="v" id="kPending">-</div><div class="small muted"><a href="/staff.html">ไปที่ทะเบียนคำขอ</a></div></div>
+      <div class="card kpi"><div class="l" id="lTotal">📨 หนังสือ/งานที่เข้ามาทั้งสิ้น</div><div class="v" id="kTotal">-</div><div class="small muted" id="kAvg"></div></div>
+      <div class="card kpi gold"><div class="l" id="lDepts">🏢 จำนวนฝ่าย/กลุ่มงานที่ส่งเข้ามา</div><div class="v" id="kDepts">-</div><div class="small muted" id="kTop"></div></div>
+      <div class="card kpi out"><div class="l" id="lOut">🛡️ อยู่นอกขอบข่ายงาน</div><div class="v" id="kOut">-</div><div class="small muted" id="kOutPct"></div></div>
+      <div class="card kpi smoke"><div class="l" id="lPending">⏳ ยังรอพิจารณา</div><div class="v" id="kPending">-</div><div class="small muted"><a href="/staff.html" id="pendLink">ไปที่ทะเบียนคำขอ</a></div></div>
     </div>
 
     <div class="grid two">
       <section class="card">
-        <h2>จำนวนครั้งที่แต่ละฝ่ายส่งเข้ามา <span class="muted small" id="dayLbl"></span></h2>
-        <div class="legend">
-          <span><i style="background:var(--series-in)"></i>อยู่ในขอบข่ายงาน</span>
-          <span><i style="background:var(--series-partial)"></i>เกี่ยวข้องบางส่วน</span>
-          <span><i style="background:var(--series-out)"></i>อยู่นอกขอบข่ายงาน</span>
-        </div>
+        <h2><span id="deptTitle">จำนวนครั้งที่แต่ละฝ่ายส่งเข้ามา</span> <span class="muted small" id="dayLbl"></span></h2>
+        <div class="legend" id="legend"></div>
         <div id="deptList"></div>
       </section>
       <section class="card">
@@ -58,7 +58,7 @@
 
     <section class="card">
       <div class="row" style="align-items:center">
-        <h2 style="margin:0;flex:1 1 300px">ตารางจำนวนครั้งรายวัน แยกตามฝ่าย/กลุ่มงานผู้ส่ง</h2>
+        <h2 style="margin:0;flex:1 1 300px" id="heatTitle">ตารางจำนวนครั้งรายวัน แยกตามฝ่าย/กลุ่มงานผู้ส่ง</h2>
         <div class="scale" style="flex:0 0 auto" id="scale"></div>
       </div>
       <p class="small muted">ตัวเลขในช่อง = จำนวนหนังสือหรือคำสั่งงานที่ฝ่ายนั้นส่งเข้ามาในวันนั้น · กรอบสีส้ม = วันที่เลือก · ชี้ที่ช่องเพื่อดูรายละเอียด</p>
@@ -68,7 +68,7 @@
     <section class="card">
       <h2>รายการที่เข้ามา <span class="muted small" id="itemsLbl"></span></h2>
       <div style="overflow-x:auto"><table>
-        <thead><tr><th>เวลา</th><th>เลขที่</th><th>ฝ่าย/กลุ่มงานผู้ส่ง</th><th>เรื่อง</th><th>ขอบข่ายงาน</th><th>สถานะ</th></tr></thead>
+        <thead id="itemsHead"></thead>
         <tbody id="items"></tbody>
       </table></div>
       <p class="muted small" id="itemsEmpty"></p>
@@ -77,7 +77,7 @@
 </main>
 
 <script type="module">
-import { $, api, esc, header, enableTips, relTag, statusTag, todayBkk, REL } from "/common.js";
+import { $, $$, api, esc, header, enableTips, relTag, statusTag, todayBkk, REL, LETTER_STATUS, SPEED } from "/common.js";
 header("dashboard");
 
 const TH_MON = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
@@ -95,34 +95,60 @@ function colorFor(v, max) {
   return { bg: RAMP[i], fg: i >= 4 ? "#fff" : "#3A2A20" };
 }
 
+let source = new URLSearchParams(location.search).get("source") === "letters" ? "letters" : "requests";
+const SRC = {
+  requests: {
+    total: "📨 คำขอที่เข้ามาทั้งสิ้น", depts: "🏢 จำนวนฝ่าย/กลุ่มงานที่ส่งเข้ามา", s3: "🛡️ อยู่นอกขอบข่ายงาน", pending: "⏳ ยังรอพิจารณา",
+    pendLink: ["/staff.html", "ไปที่ทะเบียนคำขอ"], deptTitle: "จำนวนครั้งที่แต่ละฝ่ายส่งเข้ามา", heatTitle: "ตารางจำนวนครั้งรายวัน แยกตามฝ่าย/กลุ่มงานผู้ส่ง",
+    seg: [["s1", "var(--series-in)", REL.in_scope.label], ["s2", "var(--series-partial)", REL.partial.label], ["s3", "var(--series-out)", REL.out_of_scope.label]],
+    rest: "ยังไม่ได้ตรวจสอบ", peopleLbl: (d) => `ผู้ส่ง ${d.people} คน${d.rush ? ` · เร่งด่วน ${d.rush}` : ""}`,
+    head: "<tr><th>เวลา</th><th>เลขที่</th><th>ฝ่าย/กลุ่มงานผู้ส่ง</th><th>เรื่อง</th><th>ขอบข่ายงาน / SOP</th><th>สถานะ</th></tr>",
+  },
+  letters: {
+    total: "📨 หนังสือรับทั้งสิ้น", depts: "🏢 กลุ่มงาน/ฝ่ายที่เป็นเจ้าภาพ", s3: "⏰ ค้างส่งต่อเกิน SLA", pending: "⏳ รอเกษียณ/ส่งต่อเจ้าภาพ",
+    pendLink: ["/register.html", "ไปที่ทะเบียนหนังสือ"], deptTitle: "จำนวนหนังสือรับแยกตามเจ้าภาพ", heatTitle: "ตารางจำนวนหนังสือรับรายวัน แยกตามกลุ่มงาน/ฝ่ายเจ้าภาพ",
+    seg: [["s1", "#B94A12", "ด่วนที่สุด"], ["s2", "#F26522", "ด่วนมาก"], ["s3", "#FFB585", "ด่วน"]],
+    rest: "ปกติ", peopleLbl: (d) => `จาก ${d.people} หน่วยงาน${d.pending ? ` · รอส่งต่อ ${d.pending}` : ""}`,
+    head: "<tr><th>เวลารับ</th><th>เลขรับ</th><th>เจ้าภาพ</th><th>เรื่อง / จาก</th><th>ชั้นความเร็ว / SLA</th><th>สถานะ</th></tr>",
+  },
+};
+
 async function load() {
   const date = $("#date").value || todayBkk();
   const days = $("#days").value;
-  const r = await api(`/api/dashboard?date=${date}&days=${days}`);
+  const C = SRC[source];
+  $$("#srcTabs button").forEach((b) => b.classList.toggle("on", b.dataset.src === source));
+  const r = await api(`/api/dashboard?date=${date}&days=${days}&source=${source}`);
+  $("#lTotal").textContent = C.total; $("#lDepts").textContent = C.depts; $("#lOut").textContent = C.s3; $("#lPending").textContent = C.pending;
+  $("#pendLink").href = C.pendLink[0]; $("#pendLink").textContent = C.pendLink[1];
+  $("#deptTitle").textContent = C.deptTitle; $("#heatTitle").textContent = C.heatTitle;
+  $("#legend").innerHTML = C.seg.map(([, c, l]) => `<span><i style="background:${c}"></i>${l}</span>`).join("") + `<span><i style="background:var(--axis)"></i>${C.rest}</span>`;
+  $("#itemsHead").innerHTML = C.head;
   const isToday = r.date === todayBkk();
   $("#label").textContent = `${r.label}${isToday ? " (วันนี้)" : ""} · ข้อมูลย้อนหลัง ${r.days} วัน`;
   $("#dayLbl").textContent = `(${shortDate(r.date)})`;
 
   // KPI
-  $("#kTotal").textContent = `${r.total_today} ครั้ง`;
-  $("#kAvg").textContent = `เฉลี่ย ${r.range_avg.toFixed(1)} ครั้ง/วัน ในช่วง ${r.days} วัน`;
+  const unit = source === "letters" ? "ฉบับ" : "ครั้ง";
+  $("#kTotal").textContent = `${r.total_today} ${unit}`;
+  $("#kAvg").textContent = `เฉลี่ย ${r.range_avg.toFixed(1)} ${unit}/วัน ในช่วง ${r.days} วัน`;
   $("#kDepts").textContent = `${r.departments_today} ฝ่าย`;
   const top = [...r.departments].sort((a, b) => b.today - a.today)[0];
-  $("#kTop").textContent = top && top.today ? `ส่งมากที่สุด: ${top.name} (${top.today} ครั้ง)` : "ยังไม่มีฝ่ายใดส่งเข้ามา";
-  $("#kOut").textContent = `${r.out_of_scope_today} ครั้ง`;
-  $("#kOutPct").textContent = r.total_today ? `ร้อยละ ${((r.out_of_scope_today / r.total_today) * 100).toFixed(0)} ของงานที่เข้ามา` : "";
+  $("#kTop").textContent = top && top.today ? `มากที่สุด: ${top.name} (${top.today} ${unit})` : "ยังไม่มีฝ่ายใดส่งเข้ามา";
+  $("#kOut").textContent = `${r.s3_today} ${source === "letters" ? "ฉบับ" : "ครั้ง"}`;
+  $("#kOutPct").textContent = r.total_today ? `ร้อยละ ${((r.s3_today / r.total_today) * 100).toFixed(0)} ของที่เข้ามา` : "";
   $("#kPending").textContent = `${r.pending_today} รายการ`;
 
   // รายฝ่าย (วันที่เลือก)
   const sorted = [...r.departments].sort((a, b) => b.today - a.today || b.range_total - a.range_total);
   const maxToday = Math.max(1, ...sorted.map((d) => d.today));
   $("#deptList").innerHTML = sorted.map((d) => {
-    const other = d.today - d.in_scope - d.partial - d.out_of_scope;
+    const other = d.today - d.s1 - d.s2 - d.s3;
     const seg = (n, color, label) => n ? `<span style="width:${(n / maxToday) * 100}%;background:${color}" data-tip="<b>${esc(d.name)}</b><br>${label}: ${n} ครั้ง"></span>` : "";
     return `<div class="dept-row ${d.today ? "" : "zero"}">
-      <div>${esc(d.name)}${d.people ? `<div class="small muted">ผู้ส่ง ${d.people} คน${d.rush ? ` · เร่งด่วน ${d.rush}` : ""}</div>` : ""}</div>
-      <div class="bar">${seg(d.in_scope, "var(--series-in)", REL.in_scope.label)}${seg(d.partial, "var(--series-partial)", REL.partial.label)}${seg(d.out_of_scope, "var(--series-out)", REL.out_of_scope.label)}${seg(other, "var(--axis)", "ยังไม่ได้ตรวจสอบ")}</div>
-      <div class="n">${d.today}<small> ครั้ง</small></div></div>`;
+      <div>${esc(d.name)}${d.people ? `<div class="small muted">${C.peopleLbl(d)}</div>` : ""}</div>
+      <div class="bar">${C.seg.map(([k, c, l]) => seg(d[k], c, l)).join("")}${seg(other, "var(--axis)", C.rest)}</div>
+      <div class="n">${d.today}<small> ${unit}</small></div></div>`;
   }).join("");
 
   // รายชั่วโมง 07–18
@@ -155,12 +181,17 @@ async function load() {
   // รายการ
   const deptName = Object.fromEntries(r.departments.map((d) => [d.id, d.name]));
   $("#itemsLbl").textContent = `(${shortDate(r.date)} · ${r.items.length} รายการ)`;
-  $("#items").innerHTML = r.items.map((it) => `<tr>
-    <td>${hhmm(it.ordered_at)} น.</td><td><a href="/staff.html#${it.id}">${esc(it.code)}</a></td>
-    <td>${esc(deptName[it.dept_id] ?? "-")}<div class="small muted">${esc(it.requester_name)}</div></td>
+  $("#items").innerHTML = r.items.map((it) => source === "requests" ? `<tr>
+    <td>${hhmm(it.at)} น.</td><td><a href="/staff.html#${it.id}">${esc(it.code)}</a></td>
+    <td>${esc(deptName[it.dept_id] ?? "-")}<div class="small muted">${esc(it.who)}</div></td>
     <td>${esc(it.title)}${it.is_rush ? ` <span class="tag p-high">⚠️ เร่งด่วน</span>` : ""}<div class="small muted">กลุ่มงานเจ้าของเรื่อง: ${esc(it.for_department ?? "-")}</div></td>
-    <td>${relTag(it.ai_relevance)}</td><td>${statusTag(it.status)}</td></tr>`).join("");
-  $("#itemsEmpty").textContent = r.items.length ? "" : "ไม่มีหนังสือหรือคำสั่งงานเข้ามาในวันที่เลือก";
+    <td>${relTag(it.ai_relevance)}<div class="small muted">${esc(it.ai_sop_code ?? "")} ${esc(it.ai_sla_level ?? "")}</div></td><td>${statusTag(it.status)}</td></tr>` : `<tr>
+    <td>${hhmm(it.at)} น.</td><td><a href="/register.html#${it.id}">${esc(it.code)}</a></td>
+    <td>${esc(deptName[it.dept_id] ?? "-")}</td>
+    <td>${esc(it.title)}<div class="small muted">จาก ${esc(it.who ?? "-")}${it.for_department ? ` · ที่ ${esc(it.for_department)}` : ""}</div></td>
+    <td>${SPEED[it.speed_class] ?? ""}<div class="small muted">ส่งต่อภายใน ${hhmm(it.forward_due_at)} น.${!it.forwarded_at && Date.parse(it.forward_due_at) < Date.now() ? " · ⏰ เกินกำหนด" : ""}</div></td>
+    <td>${LETTER_STATUS[it.status] ?? esc(it.status)}</td></tr>`).join("");
+  $("#itemsEmpty").textContent = r.items.length ? "" : source === "letters" ? "ไม่มีหนังสือรับในวันที่เลือก" : "ไม่มีคำขอเข้ามาในวันที่เลือก";
 }
 
 async function init() {
@@ -174,6 +205,7 @@ async function init() {
 }
 $("#date").onchange = load;
 $("#days").onchange = load;
+$("#srcTabs").onclick = (e) => { const b = e.target.closest("button[data-src]"); if (!b) return; source = b.dataset.src; history.replaceState(null, "", `?source=${source}`); load(); };
 $("#prev").onclick = () => { $("#date").value = addDays($("#date").value, -1); load(); };
 $("#next").onclick = () => { $("#date").value = addDays($("#date").value, 1); load(); };
 $("#today").onclick = () => { $("#date").value = todayBkk(); load(); };
