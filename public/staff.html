@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ทะเบียนคำขอ — กลุ่มบริหารทั่วไป</title>
+<title>ทะเบียนคำขอ — ระบบสารบรรณงานบริหารทั่วไปอิเล็กทรอนิกส์</title>
+<meta name="theme-color" content="#F26522">
+<link rel="icon" href="/assets/logo-school.png">
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
@@ -74,6 +76,8 @@ async function init() {
   $("#app").classList.remove("hidden");
   $("#who").textContent = `${me.display_name} (${{ staff: "เจ้าหน้าที่", head: "หัวหน้ากลุ่ม", admin: "เจ้าหน้าที่ผู้ดูแลระบบ" }[me.role]})`;
   await load();
+  const hid = Number(location.hash.slice(1));
+  if (hid) { history.replaceState(null, "", location.pathname); openDetail(hid); }
 }
 
 async function load() {

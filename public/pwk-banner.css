@@ -1,0 +1,111 @@
+/* ==========================================================================
+   PWK Banner Kit v11 (กะทัดรัด) — แบนเนอร์บน/ล่าง โรงเรียนประสาทวิทยาคาร
+   ใช้ร่วมกันทุกระบบของ PWK Smart School · กลุ่มงานบริหารทั่วไป · 4 ธ.ค. 2569
+   ไฟล์นี้ใช้ได้ด้วยตัวเอง (ไม่ต้องมี theme.css) — ต้องมีฟอนต์ Prompt และรูป 4 ไฟล์ใน assets/
+   ขนาด: คอม/ไอแพด (≥701px) · มือถือ (≤700px) · มือถือจอเล็ก (≤380px) · จอเล็กมาก (≤340px)
+   ========================================================================== */
+
+:root {
+  --pwk-orange: #F26522;   --pwk-orange-2: #FF8A3D;  --pwk-orange-d: #D2501A;  --pwk-orange-dd: #A63C10;
+  --pwk-peach: #FFE3D0;    --pwk-peach-50: #FFF4EC;  --pwk-gold: #E8B020;
+  --pwk-smoke: #6F6A66;    --pwk-smoke-d: #4A4643;   --pwk-line: #FBE0CF;
+  --pwk-safe-b: env(safe-area-inset-bottom, 0px);
+  --pwk-safe-l: env(safe-area-inset-left, 0px);
+  --pwk-safe-r: env(safe-area-inset-right, 0px);
+  --pwk-nav-h: 0px;        /* ความสูงแถบเมนูล่างแบบลอย (มือถือ) — ตั้งเป็น 72px ถ้าระบบมีแถบเมนูล่าง */
+}
+
+/* ───── โลโก้ 3 มิติ (ขยับเบา ๆ + แสงวิ่ง) ───── */
+.logo3d { position: relative; display: inline-block; flex: none; line-height: 0; transform-style: preserve-3d; animation: pwkWiggle 5.5s ease-in-out infinite; }
+.logo3d img { display: block; filter: drop-shadow(0 1px 0 rgba(255, 255, 255, .9)) drop-shadow(0 3px 2px rgba(120, 50, 10, .25)); }
+.logo3d::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, .75) 48%, transparent 60%) no-repeat; background-size: 260% 100%; background-position: 160% 0;
+  -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat; animation: pwkShine 6s ease-in-out infinite; mix-blend-mode: soft-light; }
+.logo3d.d3 { animation-delay: -3.4s; } .logo3d.d3::after { animation-delay: 4s; }
+@keyframes pwkWiggle { 0%, 100% { transform: perspective(700px) rotateY(-9deg) rotateZ(-1.2deg); } 25% { transform: perspective(700px) translateY(-2px); }
+  50% { transform: perspective(700px) rotateY(9deg) rotateZ(1.2deg); } 75% { transform: perspective(700px) translateY(-1px); } }
+@keyframes pwkShine { 0%, 55% { background-position: 160% 0; } 85%, 100% { background-position: -60% 0; } }
+
+/* ═════════════ แบนเนอร์ด้านบน ═════════════ */
+.site-head { position: relative; overflow: hidden; font-family: 'Prompt', system-ui, sans-serif;
+  background: linear-gradient(100deg, #FFF 0%, #FFF 30%, var(--pwk-peach-50) 52%, var(--pwk-peach) 72%, #FFB989 88%, var(--pwk-orange-2) 100%);
+  background-size: 200% 100%; animation: pwkHeadFlow 16s ease-in-out infinite alternate;
+  border-bottom: 3px solid var(--pwk-orange); box-shadow: 0 6px 16px -12px rgba(210, 80, 26, .6); }
+.site-head::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--pwk-gold), transparent); }
+.site-head::after { content: ''; position: absolute; right: 0; top: 0; bottom: 0; width: 46%; opacity: .14; pointer-events: none;
+  background: url('assets/prasat.jpg') center 30% / cover no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 60%); mask-image: linear-gradient(90deg, transparent, #000 60%); }
+@keyframes pwkHeadFlow { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }
+.site-head .head-inner { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 5px max(20px, var(--pwk-safe-r)) 5px max(20px, var(--pwk-safe-l)); }
+.site-head .school { display: flex; align-items: center; gap: 8px; min-width: 0; color: inherit; text-decoration: none; }
+.site-head .logo-school { width: 40px; height: 40px; display: block; }
+.site-head .name-box { min-width: 0; background: rgba(255, 255, 255, .95); border: 1px solid var(--pwk-line); border-radius: 10px; padding: 3px 10px;
+  box-shadow: 0 4px 12px -10px rgba(210, 80, 26, .45); }
+.site-head .name-box h1 { margin: 0; font: 800 18px/1.15 'Prompt', sans-serif; color: var(--pwk-orange-d); letter-spacing: -.3px; white-space: nowrap; }
+.site-head .name-box .en, .site-head .name-box .spm { font: 500 8.5px/1.25 'Prompt', sans-serif; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.site-head .name-box .en { color: var(--pwk-smoke); letter-spacing: .6px; }
+.site-head .name-box .spm { color: var(--pwk-smoke-d); }
+.site-head .ministry { display: flex; flex-direction: column; align-items: center; gap: 1px; flex: none; }
+.site-head .ministry .logo-obec { height: 38px; width: auto; display: block; }
+.site-head .ministry small { font: 500 8px/1.2 'Prompt', sans-serif; color: var(--pwk-smoke-d); white-space: nowrap; background: rgba(255, 255, 255, .8); padding: 0 6px; border-radius: 99px; }
+
+/* ═════════════ แบนเนอร์ด้านล่าง ═════════════ */
+.site-foot { position: relative; overflow: hidden; isolation: isolate; color: #fff; text-align: center; font-family: 'Prompt', system-ui, sans-serif;
+  background: linear-gradient(100deg, var(--pwk-orange-dd), var(--pwk-orange-d) 35%, var(--pwk-orange) 65%, var(--pwk-orange-d));
+  background-size: 220% 100%; animation: pwkFootFlow 18s ease-in-out infinite alternate;
+  border-top: 2px solid var(--pwk-gold); padding: 8px max(16px, var(--pwk-safe-r)) calc(8px + var(--pwk-safe-b)) max(16px, var(--pwk-safe-l)); }
+@keyframes pwkFootFlow { 0% { background-position: 0% 50%; } 100% { background-position: 100% 50%; } }
+.site-foot .foot-pattern { position: absolute; inset: 0; z-index: -1; pointer-events: none; background-size: 64px 64px; animation: pwkIkat 26s linear infinite;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='0 0 64 64'%3E%3Cpath d='M32 4 60 32 32 60 4 32Z' fill='none' stroke='%23FFD27A' stroke-opacity='.45' stroke-width='1.5'/%3E%3Cpath d='M32 18 46 32 32 46 18 32Z' fill='%23FFFFFF' fill-opacity='.13'/%3E%3Ccircle cx='32' cy='32' r='3.2' fill='%23FFE08A' fill-opacity='.6'/%3E%3C/svg%3E"); }
+@keyframes pwkIkat { from { background-position: 0 0; } to { background-position: 128px 64px; } }
+.site-foot .foot-silk { position: absolute; left: 0; bottom: -6px; width: 72px; height: auto; z-index: 0; opacity: .95; pointer-events: none; }
+.site-foot .foot-inner { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; display: grid; gap: 1px; padding: 0 64px; }
+.site-foot p { margin: 0; font: 400 10.5px/1.45 'Prompt', sans-serif; text-shadow: 0 1px 2px rgba(80, 25, 0, .35); overflow-wrap: anywhere; }
+.site-foot .l1 { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 10px; }
+.site-foot .l1 b { font-size: 12px; }
+.site-foot .l3 { font-size: 9.5px; opacity: .85; }
+.site-foot .foot-brand { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.site-foot .foot-logo { width: 20px; height: 20px; display: block; }
+.site-foot a { color: #fff; text-decoration: underline; text-decoration-color: var(--pwk-gold); text-underline-offset: 3px; }
+
+/* ───── มือถือ (≤700px) ───── */
+@media (max-width: 700px) {
+  :root { --pwk-nav-h: 0px; }
+  body.has-bottom-nav { --pwk-nav-h: 72px; }   /* เว้นที่ให้แถบเมนูล่างที่ลอยอยู่ */
+  .site-head .head-inner { gap: 6px; padding: 4px max(10px, var(--pwk-safe-r)) 4px max(10px, var(--pwk-safe-l)); }
+  .site-head .school { gap: 6px; }
+  .site-head .logo-school { width: 30px; height: 30px; }
+  .site-head .name-box { padding: 2px 7px; border-radius: 8px; }
+  .site-head .name-box h1 { font-size: 13px; }
+  .site-head .name-box .en, .site-head .name-box .spm { font-size: 7px; letter-spacing: 0; }
+  .site-head .ministry .logo-obec { height: 28px; }
+  .site-head .ministry small { font-size: 6.5px; padding: 0 4px; }
+  .site-head::after { width: 60%; opacity: .1; }
+  .site-foot { padding-bottom: calc(8px + var(--pwk-nav-h) + var(--pwk-safe-b)); }
+  .site-foot p { font-size: 9.5px; }
+  .site-foot .l1 b { font-size: 11px; }
+  .site-foot .l1 > span:not(.foot-brand) { flex-basis: 100%; }
+  .site-foot .foot-logo { width: 18px; height: 18px; }
+  .site-foot .foot-silk { width: 48px; bottom: -4px; opacity: .55; }
+  .site-foot .foot-inner { padding: 0 30px 0 34px; }
+}
+/* ───── มือถือจอเล็ก (≤380px เช่น iPhone SE, Android เล็ก) ───── */
+@media (max-width: 380px) {
+  .site-head .ministry small { display: none; }
+  .site-head .name-box h1 { font-size: 12.5px; }
+}
+/* ───── จอเล็กมาก (≤340px) ───── */
+@media (max-width: 340px) {
+  .site-head .name-box .spm { display: none; }
+  .site-head .logo-school { width: 28px; height: 28px; }
+  .site-head .ministry .logo-obec { height: 26px; }
+}
+/* ───── ผู้ใช้ตั้งค่าลดการเคลื่อนไหว / พิมพ์ ───── */
+@media (prefers-reduced-motion: reduce) {
+  .logo3d, .logo3d::after, .site-head, .site-foot, .site-foot .foot-pattern { animation: none !important; }
+}
+@media print {
+  .site-head, .site-foot, .site-head *, .site-foot * { animation: none !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .site-foot { padding-bottom: 8px; }
+}

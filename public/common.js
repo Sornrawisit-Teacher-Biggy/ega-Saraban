@@ -73,19 +73,84 @@ export const relTag = (r) => (REL[r] ? `<span class="tag ${REL[r].cls}"><span cl
 export const priTag = (p) => (PRI[p] ? `<span class="tag p-${p}">${PRI[p].icon} ${PRI[p].label}</span>` : "");
 export const statusTag = (s) => (STATUS[s] ? `<span class="tag">${STATUS[s].icon} ${STATUS[s].label}</span>` : esc(s));
 
+export const SYSTEM_NAME = "ระบบสารบรรณงานบริหารทั่วไปอิเล็กทรอนิกส์";
+export const SYSTEM_SUB = "ใช้คัดกรองระบบงานเอกสารสารบรรณกลุ่มงานบริหารทั่วไป";
+
+const PAGES = {
+  request: { icon: "📝", label: "ยื่นคำขอ" },
+  dashboard: { icon: "🏠", label: "แดชบอร์ด", href: "/dashboard.html" },
+  staff: { icon: "📋", label: "ทะเบียนคำขอ", href: "/staff.html" },
+  archive: { icon: "🗂️", label: "คลังเอกสาร", href: "/archive.html" },
+  reports: { icon: "📊", label: "รายงานผล", href: "/reports.html" },
+  admin: { icon: "⚙️", label: "ตั้งค่าระบบ", href: "/admin.html" },
+};
+
+/** แบนเนอร์มาตรฐาน PWK (เหมือนระบบแจ้งซ่อม) + หัวเรื่องระบบ + แถบเมนู + แบนเนอร์ล่าง */
 export function header(active) {
-  const el = document.createElement("header");
-  el.className = "top";
-  // หน้าผู้ใช้ทั่วไปเห็นเฉพาะการส่งคำขอ ส่วนจัดการเห็นเฉพาะเจ้าหน้าที่สำนักงาน
-  const nav = active === "request"
-    ? `<a href="/staff.html" class="small">สำหรับเจ้าหน้าที่</a>`
-    : `<a href="/staff.html" class="${active === "staff" ? "on" : ""}">ทะเบียนคำขอ</a>
-    <a href="/archive.html" class="${active === "archive" ? "on" : ""}">คลังเอกสาร</a>
-    <a href="/reports.html" class="${active === "reports" ? "on" : ""}">รายงานผลการปฏิบัติงาน</a>
-    <a href="/admin.html" class="${active === "admin" ? "on" : ""}">ตั้งค่าระบบ</a>
-    <a href="/" target="_blank">หน้าผู้ยื่นคำขอ ↗</a>`;
-  el.innerHTML = `<div class="brand">ระบบคำขอรับบริการงานธุรการ กลุ่มบริหารทั่วไป<small id="schoolName"></small></div><nav>${nav}</nav>`;
-  document.body.prepend(el);
+  const head = document.createElement("div");
+  head.className = "pwk-top";
+  const navItems = active === "request"
+    ? `<a href="/" class="on"><span>📝</span><b>ยื่นคำขอ</b></a>
+       <a href="/staff.html" class="staff-btn" title="เข้าสู่ระบบเจ้าหน้าที่"><span>🔐</span><b>เจ้าหน้าที่</b></a>`
+    : Object.entries(PAGES).filter(([k]) => k !== "request").map(([k, v]) =>
+        `<a href="${v.href}" class="${k === active ? "on" : ""}"><span>${v.icon}</span><b>${v.label}</b></a>`).join("") +
+      `<a href="/" target="_blank" rel="noopener"><span>↗</span><b>หน้าผู้ยื่นคำขอ</b></a>`;
+  const page = PAGES[active] ?? PAGES.request;
+  head.innerHTML = `
+  <header class="site-head">
+    <div class="head-inner">
+      <a class="school" href="/">
+        <span class="logo3d" style="--m:url(/assets/logo-school.png)"><img src="/assets/logo-school.png" alt="ตราโรงเรียนประสาทวิทยาคาร" class="logo-school" width="40" height="40"></span>
+        <div class="name-box">
+          <h1>โรงเรียนประสาทวิทยาคาร</h1>
+          <div class="en">PRASATWITTAYAKARN SCHOOL</div>
+          <div class="spm">สำนักงานเขตพื้นที่การศึกษามัธยมศึกษาสุรินทร์</div>
+        </div>
+      </a>
+      <div class="ministry">
+        <span class="logo3d d3" style="--m:url(/assets/logo-spm-surin.png)"><img src="/assets/logo-spm-surin.png" alt="ตรา สพม.สุรินทร์" class="logo-obec" width="37" height="38"></span>
+        <small>กระทรวงศึกษาธิการ</small>
+      </div>
+    </div>
+  </header>
+  <section class="hero${active === "request" ? "" : " compact"}">
+    <div class="hero-card">
+      <div class="hero-text">
+        <div class="hero-eyebrow">📨 งานสารบรรณ · กลุ่มงานบริหารทั่วไป</div>
+        <h2>${SYSTEM_NAME}</h2>
+        <p>${SYSTEM_SUB}<span class="hero-page"> · ${page.icon} ${page.label}</span></p>
+      </div>
+      <div class="hero-side"><div class="clock" id="pwkClock">&nbsp;</div></div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="hero-prasat"></div>
+        <div class="hero-elephant"><img src="/assets/elephant.png" alt=""></div>
+      </div>
+    </div>
+  </section>
+  <nav class="pwk-nav" aria-label="เมนูหลัก">${navItems}</nav>
+  <span id="schoolName" hidden></span>`;
+  document.body.prepend(head);
+
+  const foot = document.createElement("footer");
+  foot.className = "site-foot";
+  foot.innerHTML = `
+    <div class="foot-pattern" aria-hidden="true"></div>
+    <img class="foot-silk" src="/assets/silk.png" alt="" aria-hidden="true" loading="lazy" width="72" height="48">
+    <div class="foot-inner">
+      <p class="l1"><span class="foot-brand"><span class="logo3d" style="--m:url(/assets/logo-school.png)"><img src="/assets/logo-school.png" alt="" class="foot-logo" width="20" height="20"></span><b>PWK Smart School</b></span>
+        <span>โรงเรียนประสาทวิทยาคาร · 424 หมู่ที่ 1 กังแอน อำเภอปราสาท จังหวัดสุรินทร์ 32140</span></p>
+      <p class="l2">โทรศัพท์ <a href="tel:044551245">0-4455-1245</a> · โทรสาร 0-4455-2007 · <a href="https://www.pwk.ac.th" target="_blank" rel="noopener">www.pwk.ac.th</a></p>
+      <p class="l3">${SYSTEM_NAME} · กลุ่มงานบริหารทั่วไป · โทร <a href="tel:0885868813">088-586-8813</a></p>
+    </div>`;
+  document.body.append(foot);
+
+  const clock = head.querySelector("#pwkClock");
+  const tick = () => {
+    const d = new Date(Date.now() + 7 * 3600e3);
+    clock.innerHTML = `${d.getUTCDate()} ${TH_MON[d.getUTCMonth()]} ${d.getUTCFullYear() + 543} · <span class="t">${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")} น.</span>`;
+  };
+  tick();
+  setInterval(tick, 20_000);
 }
 
 let tipEl;

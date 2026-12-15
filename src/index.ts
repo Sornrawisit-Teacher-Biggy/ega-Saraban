@@ -3,6 +3,7 @@ import { screenRequest, type KbDoc } from "./ai.ts";
 import { DEFAULT_KB } from "./kb-default.ts";
 import { ensureSchema } from "./migrate.ts";
 import { buildReport } from "./reports.ts";
+import { buildDashboard } from "./dashboard.ts";
 import { SPEED_CLASSES, TASK_TYPES, type ScreenInput, type SpeedClass } from "./rules.ts";
 import { bkkDate, bkkLocalToIso, bkkMidnight, hashPin, nowIso, randomToken, timingSafeEqual, type Period } from "./util.ts";
 
@@ -392,6 +393,13 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
         ai.est_minutes, ai.advice, ai.source, nowIso(), id).run();
     await logEvent(db, id, "system", "rescreened", ai.error ?? ai.source);
     return json(await db.prepare(`${REQUEST_SELECT} WHERE rq.id=?`).bind(id).first());
+  }
+
+  if (p === "/api/dashboard" && method === "GET") {
+    await requireStaff(req, db);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("date") ?? "") ? url.searchParams.get("date")! : bkkDate();
+    const days = Math.min(31, Math.max(7, Number(url.searchParams.get("days")) || 14));
+    return json(await buildDashboard(db, date, days));
   }
 
   if (p === "/api/reports" && method === "GET") {

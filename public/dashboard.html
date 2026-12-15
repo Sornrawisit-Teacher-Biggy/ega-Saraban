@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#F26522">
+<title>แดชบอร์ด — ระบบสารบรรณงานบริหารทั่วไปอิเล็กทรอนิกส์</title>
+<link rel="icon" href="/assets/logo-school.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <div class="card hidden" id="needLogin">กรุณา <a href="/staff.html">เข้าสู่ระบบ</a> ก่อนเรียกดูแดชบอร์ด</div>
+  <div id="app" class="hidden">
+    <div class="row" style="align-items:end">
+      <div style="flex:2 1 320px">
+        <h1 style="margin:0">แดชบอร์ดหนังสือและงานที่สั่งเข้ามาประจำวัน</h1>
+        <div class="muted" id="label"></div>
+      </div>
+      <div class="actions no-print" style="flex:0 0 auto;margin:0">
+        <button id="prev" title="วันก่อนหน้า">◀</button>
+        <input type="date" id="date" style="width:auto">
+        <button id="next" title="วันถัดไป">▶</button>
+        <button id="today">วันนี้</button>
+        <select id="days" style="width:auto" title="ช่วงเวลาย้อนหลัง">
+          <option value="7">7 วัน</option><option value="14" selected>14 วัน</option><option value="31">31 วัน</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid kpi" style="margin:14px 0">
+      <div class="card kpi"><div class="l">📨 หนังสือ/งานที่เข้ามาทั้งสิ้น</div><div class="v" id="kTotal">-</div><div class="small muted" id="kAvg"></div></div>
+      <div class="card kpi gold"><div class="l">🏢 จำนวนฝ่าย/กลุ่มงานที่ส่งเข้ามา</div><div class="v" id="kDepts">-</div><div class="small muted" id="kTop"></div></div>
+      <div class="card kpi out"><div class="l">🛡️ อยู่นอกขอบข่ายงาน</div><div class="v" id="kOut">-</div><div class="small muted" id="kOutPct"></div></div>
+      <div class="card kpi smoke"><div class="l">⏳ ยังรอพิจารณา</div><div class="v" id="kPending">-</div><div class="small muted"><a href="/staff.html">ไปที่ทะเบียนคำขอ</a></div></div>
+    </div>
+
+    <div class="grid two">
+      <section class="card">
+        <h2>จำนวนครั้งที่แต่ละฝ่ายส่งเข้ามา <span class="muted small" id="dayLbl"></span></h2>
+        <div class="legend">
+          <span><i style="background:var(--series-in)"></i>อยู่ในขอบข่ายงาน</span>
+          <span><i style="background:var(--series-partial)"></i>เกี่ยวข้องบางส่วน</span>
+          <span><i style="background:var(--series-out)"></i>อยู่นอกขอบข่ายงาน</span>
+        </div>
+        <div id="deptList"></div>
+      </section>
+      <section class="card">
+        <h2>ช่วงเวลาที่มีงานเข้ามา</h2>
+        <p class="small muted" style="margin-top:-6px">จำนวนหนังสือ/งานรายชั่วโมงของวันที่เลือก (เวลาราชการ 07:00–18:00 น.)</p>
+        <div class="vbars" id="hourBars"></div>
+        <div class="xlabels" id="hourX"></div>
+        <h3 style="margin-top:18px">แนวโน้มรายวัน (ทุกฝ่ายรวมกัน)</h3>
+        <div class="vbars" id="dayBars" style="height:130px"></div>
+        <div class="xlabels" id="dayX"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="row" style="align-items:center">
+        <h2 style="margin:0;flex:1 1 300px">ตารางจำนวนครั้งรายวัน แยกตามฝ่าย/กลุ่มงานผู้ส่ง</h2>
+        <div class="scale" style="flex:0 0 auto" id="scale"></div>
+      </div>
+      <p class="small muted">ตัวเลขในช่อง = จำนวนหนังสือหรือคำสั่งงานที่ฝ่ายนั้นส่งเข้ามาในวันนั้น · กรอบสีส้ม = วันที่เลือก · ชี้ที่ช่องเพื่อดูรายละเอียด</p>
+      <div class="heat" id="heat"></div>
+    </section>
+
+    <section class="card">
+      <h2>รายการที่เข้ามา <span class="muted small" id="itemsLbl"></span></h2>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>เวลา</th><th>เลขที่</th><th>ฝ่าย/กลุ่มงานผู้ส่ง</th><th>เรื่อง</th><th>ขอบข่ายงาน</th><th>สถานะ</th></tr></thead>
+        <tbody id="items"></tbody>
+      </table></div>
+      <p class="muted small" id="itemsEmpty"></p>
+    </section>
+  </div>
+</main>
+
+<script type="module">
+import { $, api, esc, header, enableTips, relTag, statusTag, todayBkk, REL } from "/common.js";
+header("dashboard");
+
+const TH_MON = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+const TH_DOW = ["อา.", "จ.", "อ.", "พ.", "พฤ.", "ศ.", "ส."];
+// สเกลสีลำดับขั้น (ส้มประจำโรงเรียน โทนเดียว) สำหรับจำนวนครั้ง
+const RAMP = ["#FFF1E6", "#FFD9BF", "#FFB585", "#F98A4B", "#E8692A", "#B94A12"];
+const shortDate = (d) => { const [, m, dd] = d.split("-").map(Number); return `${dd} ${TH_MON[m - 1]}`; };
+const dow = (d) => new Date(`${d}T00:00:00Z`).getUTCDay();
+const addDays = (d, n) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const hhmm = (iso) => { const d = new Date(Date.parse(iso) + 7 * 3600e3); return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
+
+function colorFor(v, max) {
+  if (!v) return null;
+  const i = Math.min(RAMP.length - 1, Math.max(1, Math.ceil((v / Math.max(1, max)) * (RAMP.length - 1))));
+  return { bg: RAMP[i], fg: i >= 4 ? "#fff" : "#3A2A20" };
+}
+
+async function load() {
+  const date = $("#date").value || todayBkk();
+  const days = $("#days").value;
+  const r = await api(`/api/dashboard?date=${date}&days=${days}`);
+  const isToday = r.date === todayBkk();
+  $("#label").textContent = `${r.label}${isToday ? " (วันนี้)" : ""} · ข้อมูลย้อนหลัง ${r.days} วัน`;
+  $("#dayLbl").textContent = `(${shortDate(r.date)})`;
+
+  // KPI
+  $("#kTotal").textContent = `${r.total_today} ครั้ง`;
+  $("#kAvg").textContent = `เฉลี่ย ${r.range_avg.toFixed(1)} ครั้ง/วัน ในช่วง ${r.days} วัน`;
+  $("#kDepts").textContent = `${r.departments_today} ฝ่าย`;
+  const top = [...r.departments].sort((a, b) => b.today - a.today)[0];
+  $("#kTop").textContent = top && top.today ? `ส่งมากที่สุด: ${top.name} (${top.today} ครั้ง)` : "ยังไม่มีฝ่ายใดส่งเข้ามา";
+  $("#kOut").textContent = `${r.out_of_scope_today} ครั้ง`;
+  $("#kOutPct").textContent = r.total_today ? `ร้อยละ ${((r.out_of_scope_today / r.total_today) * 100).toFixed(0)} ของงานที่เข้ามา` : "";
+  $("#kPending").textContent = `${r.pending_today} รายการ`;
+
+  // รายฝ่าย (วันที่เลือก)
+  const sorted = [...r.departments].sort((a, b) => b.today - a.today || b.range_total - a.range_total);
+  const maxToday = Math.max(1, ...sorted.map((d) => d.today));
+  $("#deptList").innerHTML = sorted.map((d) => {
+    const other = d.today - d.in_scope - d.partial - d.out_of_scope;
+    const seg = (n, color, label) => n ? `<span style="width:${(n / maxToday) * 100}%;background:${color}" data-tip="<b>${esc(d.name)}</b><br>${label}: ${n} ครั้ง"></span>` : "";
+    return `<div class="dept-row ${d.today ? "" : "zero"}">
+      <div>${esc(d.name)}${d.people ? `<div class="small muted">ผู้ส่ง ${d.people} คน${d.rush ? ` · เร่งด่วน ${d.rush}` : ""}</div>` : ""}</div>
+      <div class="bar">${seg(d.in_scope, "var(--series-in)", REL.in_scope.label)}${seg(d.partial, "var(--series-partial)", REL.partial.label)}${seg(d.out_of_scope, "var(--series-out)", REL.out_of_scope.label)}${seg(other, "var(--axis)", "ยังไม่ได้ตรวจสอบ")}</div>
+      <div class="n">${d.today}<small> ครั้ง</small></div></div>`;
+  }).join("");
+
+  // รายชั่วโมง 07–18
+  const hrs = Array.from({ length: 12 }, (_, i) => i + 7);
+  const early = r.hourly.slice(0, 7).reduce((a, b) => a + b, 0), late = r.hourly.slice(19).reduce((a, b) => a + b, 0);
+  const hv = hrs.map((h) => r.hourly[h] + (h === 7 ? early : 0) + (h === 18 ? late : 0));
+  const hmax = Math.max(1, ...hv);
+  $("#hourBars").innerHTML = hv.map((v, i) => `<div class="col" data-tip="${String(hrs[i]).padStart(2, "0")}:00–${String(hrs[i]).padStart(2, "0")}:59 น.<br><b>${v} ครั้ง</b>">
+      ${v ? `<span class="tot">${v}</span>` : ""}<div class="seg" style="height:${(v / hmax) * 100}%;background:var(--orange);border-radius:4px 4px 0 0"></div></div>`).join("");
+  $("#hourX").innerHTML = hrs.map((h) => `<span>${h}</span>`).join("");
+
+  // แนวโน้มรายวัน
+  const dmax = Math.max(1, ...r.day_totals);
+  $("#dayBars").innerHTML = r.day_totals.map((v, i) => `<div class="col" data-tip="${shortDate(r.dates[i])} (${TH_DOW[dow(r.dates[i])]})<br><b>${v} ครั้ง</b>">
+      ${v ? `<span class="tot">${v}</span>` : ""}<div class="seg" style="height:${(v / dmax) * 100}%;background:${r.dates[i] === r.date ? "var(--orange-d)" : "var(--orange-2)"};border-radius:4px 4px 0 0"></div></div>`).join("");
+  $("#dayX").innerHTML = r.dates.map((d, i) => `<span>${r.days > 14 && i % 3 ? "" : shortDate(d).split(" ")[0]}</span>`).join("");
+
+  // ตารางความถี่
+  const cmax = Math.max(1, ...r.departments.flatMap((d) => d.series));
+  $("#scale").innerHTML = `น้อย ${RAMP.slice(1).map((c) => `<i style="background:${c}"></i>`).join("")} มาก (สูงสุด ${cmax} ครั้ง/วัน)`;
+  const head = r.dates.map((d) => `<th class="${d === r.date ? "today" : ""} ${[0, 6].includes(dow(d)) ? "wk" : ""}">${TH_DOW[dow(d)]}<br>${shortDate(d)}</th>`).join("");
+  const rows = r.departments.map((d) => `<tr><td>${esc(d.name)}</td>${d.series.map((v, i) => {
+    const c = colorFor(v, cmax);
+    const tip = `<b>${esc(d.name)}</b><br>${shortDate(r.dates[i])}: ${v} ครั้ง`;
+    return `<td class="c ${v ? "" : "z"} ${r.dates[i] === r.date ? "today" : ""}" data-tip="${tip}" style="${c ? `background:${c.bg};color:${c.fg}` : ""}">${v || "·"}</td>`;
+  }).join("")}<td class="num"><b>${d.range_total}</b></td></tr>`).join("");
+  const foot = `<tr><td>รวมทุกฝ่าย</td>${r.day_totals.map((v, i) => `<td class="${r.dates[i] === r.date ? "today" : ""}">${v}</td>`).join("")}<td class="num">${r.day_totals.reduce((a, b) => a + b, 0)}</td></tr>`;
+  $("#heat").innerHTML = `<table><thead><tr><th>ฝ่าย/กลุ่มงาน</th>${head}<th class="num">รวม</th></tr></thead><tbody>${rows}</tbody><tfoot>${foot}</tfoot></table>`;
+
+  // รายการ
+  const deptName = Object.fromEntries(r.departments.map((d) => [d.id, d.name]));
+  $("#itemsLbl").textContent = `(${shortDate(r.date)} · ${r.items.length} รายการ)`;
+  $("#items").innerHTML = r.items.map((it) => `<tr>
+    <td>${hhmm(it.ordered_at)} น.</td><td><a href="/staff.html#${it.id}">${esc(it.code)}</a></td>
+    <td>${esc(deptName[it.dept_id] ?? "-")}<div class="small muted">${esc(it.requester_name)}</div></td>
+    <td>${esc(it.title)}${it.is_rush ? ` <span class="tag p-high">⚠️ เร่งด่วน</span>` : ""}<div class="small muted">กลุ่มงานเจ้าของเรื่อง: ${esc(it.for_department ?? "-")}</div></td>
+    <td>${relTag(it.ai_relevance)}</td><td>${statusTag(it.status)}</td></tr>`).join("");
+  $("#itemsEmpty").textContent = r.items.length ? "" : "ไม่มีหนังสือหรือคำสั่งงานเข้ามาในวันที่เลือก";
+}
+
+async function init() {
+  const s = await api("/api/session");
+  if (!s.user) { $("#needLogin").classList.remove("hidden"); return; }
+  $("#app").classList.remove("hidden");
+  $("#date").value = todayBkk();
+  enableTips($("#app"));
+  await load();
+  setInterval(() => { if ($("#date").value === todayBkk() && !document.hidden) load(); }, 60_000);
+}
+$("#date").onchange = load;
+$("#days").onchange = load;
+$("#prev").onclick = () => { $("#date").value = addDays($("#date").value, -1); load(); };
+$("#next").onclick = () => { $("#date").value = addDays($("#date").value, 1); load(); };
+$("#today").onclick = () => { $("#date").value = todayBkk(); load(); };
+init().catch((e) => alert(e.message));
+</script>
+</body>
+</html>

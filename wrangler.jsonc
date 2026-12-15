@@ -16,7 +16,7 @@
   ],
   "vars": {
     "CLAUDE_MODEL": "claude-opus-5-5",
-    "SCHOOL_NAME": "โรงเรียนของเรา"
+    "SCHOOL_NAME": "โรงเรียนประสาทวิทยาคาร"
   }
   // ANTHROPIC_API_KEY ตั้งเป็น secret:  npx wrangler secret put ANTHROPIC_API_KEY
 }
