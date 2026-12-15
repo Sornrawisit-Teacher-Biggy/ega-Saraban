@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ส่งคำขอใช้งาน — กลุ่มบริหารทั่วไป</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <h1>ส่งคำขอให้เจ้าหน้าที่กลุ่มบริหารทั่วไป</h1>
+  <div class="notice">
+    ทุกงานที่ขอให้เจ้าหน้าที่ช่วยต้องบันทึกผ่านระบบนี้ เพื่อจัดลำดับงานอย่างเป็นธรรม
+    ระบบจะตรวจว่างานอยู่ในขอบข่ายของกลุ่มบริหารทั่วไปหรือไม่ และแจ้งผลการพิจารณาให้ทราบ
+    <br><span class="small muted">ควรแจ้งล่วงหน้าอย่างน้อย <b id="minLead">24</b> ชั่วโมง — งานนอกขอบข่าย หรืองานกระชั้นชิดที่ไม่ใช่งานราชการในขอบข่าย จะต้องผ่านหัวหน้ากลุ่มบริหารทั่วไปก่อน</span>
+  </div>
+
+  <!-- ลงทะเบียน -->
+  <section class="card hidden" id="regCard">
+    <h2>1) ลงทะเบียนผู้ขอ (ครั้งแรกครั้งเดียว)</h2>
+    <form id="regForm">
+      <div class="row">
+        <div><label>ชื่อ-สกุล</label><input name="full_name" required minlength="3" autocomplete="name"></div>
+        <div><label>ตำแหน่ง</label><input name="position" placeholder="เช่น ครู คศ.2, รองผู้อำนวยการ"></div>
+      </div>
+      <div class="row">
+        <div><label>สังกัดกลุ่มงาน</label><select name="department_id" required class="deptSelect"></select></div>
+        <div><label>เบอร์โทรติดต่อ <span class="hint">(ไม่บังคับ)</span></label><input name="phone" inputmode="tel"></div>
+      </div>
+      <div class="error" id="regErr"></div>
+      <div class="actions"><button class="primary">ลงทะเบียน</button></div>
+    </form>
+  </section>
+
+  <!-- ฟอร์มคำขอ -->
+  <section class="card hidden" id="reqCard">
+    <div class="row" style="align-items:center">
+      <h2 style="margin:0">2) แบบคำขอใช้งาน</h2>
+      <div class="small muted" style="text-align:right">ผู้ขอ: <b id="meName"></b> <a href="#" id="switchUser">(ไม่ใช่ฉัน)</a></div>
+    </div>
+    <form id="reqForm">
+      <label>ทำอะไร — ประเภทงาน</label>
+      <select name="task_type" id="taskType" required></select>
+      <label>เรื่อง <span class="hint">(สรุปสั้น ๆ)</span></label>
+      <input name="title" required maxlength="200" placeholder="เช่น ร่างหนังสือเชิญประชุมผู้ปกครอง">
+      <label>รายละเอียด / ใช้ทำอะไร</label>
+      <textarea name="detail" maxlength="3000" placeholder="อธิบายงาน วัตถุประสงค์ ผู้ที่สั่งการ (ถ้ามี) และสิ่งที่ต้องการได้รับ"></textarea>
+      <div class="row">
+        <div><label>ให้กลุ่มงานไหน — งานนี้เป็นของ</label><select name="for_department_id" required class="deptSelect"></select></div>
+        <div><label>จำนวน <span class="hint">(แผ่น/ชุด/ฉบับ)</span></label><input name="quantity" type="number" min="0" max="100000"></div>
+      </div>
+      <div class="row">
+        <div><label>สั่งเมื่อไหร่</label><input id="orderedAt" disabled></div>
+        <div><label>ต้องการรับงานเมื่อไหร่</label><input name="due_at" id="dueAt" type="datetime-local" required></div>
+      </div>
+      <div id="leadInfo" class="small muted"></div>
+      <label>ลิงก์ไฟล์ต้นฉบับ <span class="hint">(Google Drive ฯลฯ ไม่บังคับ)</span></label>
+      <input name="doc_link" type="url" placeholder="https://">
+      <div class="error" id="reqErr"></div>
+      <div class="actions"><button class="primary" id="submitBtn">ส่งคำขอ</button></div>
+    </form>
+  </section>
+
+  <section class="card hidden" id="resultCard"></section>
+
+  <section class="card hidden" id="mineCard">
+    <h2>คำขอของฉัน</h2>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th>เลขที่</th><th>เรื่อง</th><th>ต้องการ</th><th>ผลคัดกรอง</th><th>สถานะ</th><th>หมายเหตุจากกลุ่มงาน</th><th></th></tr></thead>
+      <tbody id="mineBody"></tbody>
+    </table></div>
+  </section>
+</main>
+<script type="module">
+import { $, api, esc, fmtDT, fmtLead, header, relTag, priTag, statusTag, fmtMin } from "/common.js";
+header("request");
+let meta;
+
+function fillDepts() {
+  for (const sel of document.querySelectorAll(".deptSelect")) {
+    sel.innerHTML = `<option value="">— เลือก —</option>` + meta.departments.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
+  }
+}
+
+function updateLead() {
+  const v = $("#dueAt").value;
+  if (!v) return ($("#leadInfo").textContent = "");
+  const h = (Date.parse(v + ":00+07:00") - Date.now()) / 3600e3;
+  const warn = h < meta.min_lead_hours;
+  $("#leadInfo").innerHTML = h < 0 ? `<span class="error">เวลาที่ต้องการผ่านไปแล้ว</span>`
+    : `แจ้งล่วงหน้า ${fmtLead(h)} ${warn ? `<b style="color:var(--critical)">⚠️ น้อยกว่าข้อตกลง ${meta.min_lead_hours} ชม. — หากไม่ใช่งานในขอบข่ายต้องรอหัวหน้ากลุ่มพิจารณา</b>` : "✓ ตามข้อตกลง"}`;
+}
+
+async function loadMine() {
+  const rows = await api("/api/my-requests");
+  $("#mineCard").classList.toggle("hidden", !rows.length);
+  $("#mineBody").innerHTML = rows.map((r) => `<tr>
+    <td>${esc(r.code)}</td><td>${esc(r.title)}<div class="small muted">${esc(r.for_department)}</div></td>
+    <td class="small">${fmtDT(r.due_at)}</td>
+    <td>${relTag(r.ai_relevance)}</td><td>${statusTag(r.status)}</td>
+    <td class="small">${esc(r.decision_note || "")}</td>
+    <td>${r.status === "pending" ? `<button class="danger small" data-cancel="${r.id}">ยกเลิก</button>` : ""}</td></tr>`).join("");
+}
+
+async function showMe() {
+  try {
+    const me = await api("/api/me");
+    $("#meName").textContent = `${me.full_name} (${me.department_name || "-"})`;
+    $("#regCard").classList.add("hidden");
+    $("#reqCard").classList.remove("hidden");
+    await loadMine();
+  } catch {
+    localStorage.removeItem("requester_token");
+    $("#regCard").classList.remove("hidden");
+    $("#reqCard").classList.add("hidden");
+    $("#mineCard").classList.add("hidden");
+  }
+}
+
+function showResult(r) {
+  const head = r.needs_head_approval
+    ? `<div class="notice warn">คำขอนี้ <b>${r.is_rush ? "กระชั้นชิด" : ""}${r.is_rush && r.ai_relevance === "out_of_scope" ? " และ" : ""}${r.ai_relevance === "out_of_scope" ? "อยู่นอกขอบข่ายงานกลุ่มบริหารทั่วไป" : ""}</b> จึงส่งให้หัวหน้ากลุ่มบริหารทั่วไปพิจารณาก่อน เจ้าหน้าที่จะยังไม่เริ่มงานจนกว่าได้รับอนุมัติ</div>`
+    : `<div class="notice">รับคำขอเข้าคิวแล้ว เจ้าหน้าที่จะดำเนินการตามลำดับความสำคัญ</div>`;
+  $("#resultCard").innerHTML = `<h2>ส่งคำขอเรียบร้อย — เลขที่ ${esc(r.code)}</h2>${head}
+    <div class="ai-box">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${relTag(r.ai_relevance)} ${priTag(r.ai_priority)}
+      <span class="tag">⏱ ประมาณ ${fmtMin(r.ai_est_minutes)}</span></div>
+      <div><b>ผลวิเคราะห์:</b> ${esc(r.ai_reason)}</div>
+      ${r.ai_relevance !== "in_scope" ? `<div><b>ผู้รับผิดชอบที่เหมาะสม:</b> ${esc(r.ai_suggested_owner)}</div>` : ""}
+      <div class="small muted">วิเคราะห์โดย ${r.ai_source === "claude" ? "AI (Claude) อ้างอิงคู่มือ/ระเบียบ" : "ระบบกฎพื้นฐาน"} — ผลนี้เป็นข้อเสนอ หัวหน้ากลุ่มเป็นผู้ตัดสินขั้นสุดท้าย</div>
+    </div>`;
+  $("#resultCard").classList.remove("hidden");
+  $("#resultCard").scrollIntoView({ behavior: "smooth" });
+}
+
+$("#regForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("#regErr").textContent = "";
+  try {
+    const { token } = await api("/api/register", { method: "POST", body: Object.fromEntries(new FormData(e.target)) });
+    localStorage.setItem("requester_token", token);
+    await showMe();
+  } catch (err) { $("#regErr").textContent = err.message; }
+});
+
+$("#reqForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("#reqErr").textContent = "";
+  const btn = $("#submitBtn");
+  btn.disabled = true; btn.textContent = "กำลังวิเคราะห์คำขอ…";
+  try {
+    const r = await api("/api/requests", { method: "POST", body: Object.fromEntries(new FormData(e.target)) });
+    e.target.reset();
+    updateLead();
+    showResult(r);
+    await loadMine();
+  } catch (err) { $("#reqErr").textContent = err.message; }
+  finally { btn.disabled = false; btn.textContent = "ส่งคำขอ"; }
+});
+
+$("#mineBody").addEventListener("click", async (e) => {
+  const id = e.target.dataset.cancel;
+  if (!id || !confirm("ยืนยันยกเลิกคำขอนี้?")) return;
+  try { await api(`/api/my-requests/${id}/cancel`, { method: "POST" }); await loadMine(); } catch (err) { alert(err.message); }
+});
+$("#switchUser").addEventListener("click", (e) => { e.preventDefault(); localStorage.removeItem("requester_token"); showMe(); });
+$("#dueAt").addEventListener("input", updateLead);
+setInterval(() => ($("#orderedAt").value = fmtDT(new Date().toISOString())), 30000);
+
+meta = await api("/api/meta");
+$("#schoolName").textContent = meta.school_name;
+$("#minLead").textContent = meta.min_lead_hours;
+$("#taskType").innerHTML = `<option value="">— เลือก —</option>` + meta.task_types.map((t) => `<option value="${t.key}">${esc(t.label)}</option>`).join("");
+fillDepts();
+$("#orderedAt").value = fmtDT(new Date().toISOString());
+await showMe();
+</script>
+</body>
+</html>

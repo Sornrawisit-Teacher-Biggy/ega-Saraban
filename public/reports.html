@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>รายงานภาระงาน — กลุ่มบริหารทั่วไป</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <div class="card hidden" id="needLogin">กรุณา <a href="/staff.html">เข้าสู่ระบบ</a> ก่อนดูรายงาน</div>
+  <div id="app" class="hidden">
+    <h1>รายงานวิเคราะห์ภาระงานเจ้าหน้าที่</h1>
+    <div class="card no-print">
+      <div class="row">
+        <div><label>รอบรายงาน</label>
+          <select id="period">
+            <option value="day">รายวัน</option><option value="week">รายสัปดาห์</option>
+            <option value="month" selected>รายเดือน</option><option value="year">รายปี (ปฏิทิน)</option>
+            <option value="fiscal">ปีงบประมาณ</option>
+          </select></div>
+        <div><label>วันที่อ้างอิง</label><input type="date" id="date"></div>
+        <div style="flex:0 0 auto" class="actions"><button id="prev">◀</button><button id="next">▶</button>
+          <button id="print">พิมพ์ / PDF</button><button id="csv">ส่งออก CSV</button></div>
+      </div>
+    </div>
+
+    <h2 id="label"></h2>
+    <div class="grid kpi">
+      <div class="card kpi"><div class="l">คำขอทั้งหมด</div><div class="v" id="kTotal"></div></div>
+      <div class="card kpi"><div class="l">นอกขอบข่ายงาน</div><div class="v" id="kOut"></div><div class="small muted" id="kOutMin"></div></div>
+      <div class="card kpi"><div class="l">⚠️ แจ้งกระชั้นชิด</div><div class="v" id="kRush"></div><div class="small muted" id="kLead"></div></div>
+      <div class="card kpi"><div class="l">ภาระงานที่รับ / กำลังงาน</div><div class="v" id="kUtil"></div>
+        <div class="meter" id="uMeter"><span></span></div><div class="small muted" id="kUtilNote"></div></div>
+      <div class="card kpi"><div class="l">✅ เสร็จตรงเวลา</div><div class="v" id="kOnTime"></div><div class="small muted" id="kDone"></div></div>
+    </div>
+
+    <div class="card"><h3>บทสรุปสำหรับผู้บริหาร</h3><ul id="insights"></ul></div>
+
+    <div class="card">
+      <h3>จำนวนคำขอตามช่วงเวลา แยกตามความเกี่ยวข้องกับกลุ่มบริหารทั่วไป</h3>
+      <div class="legend"><span><i style="background:var(--series-in)"></i>ในขอบข่ายงาน</span><span><i style="background:var(--series-partial)"></i>เกี่ยวข้องบางส่วน</span><span><i style="background:var(--series-out)"></i>นอกขอบข่าย</span></div>
+      <div class="vbars" id="series"></div>
+      <div class="xlabels" id="seriesX"></div>
+      <details class="small" style="margin-top:8px"><summary>ดูเป็นตาราง</summary><table id="seriesTable"></table></details>
+    </div>
+
+    <div class="grid two">
+      <div class="card"><h3>กลุ่มงานของผู้ขอ</h3>
+        <div class="legend"><span><i style="background:var(--series-in)"></i>ในขอบข่าย/บางส่วน</span><span><i style="background:var(--series-out)"></i>นอกขอบข่าย</span></div>
+        <div class="hbar" id="byReqDept"></div></div>
+      <div class="card"><h3>งานทำให้กลุ่มงานใด</h3>
+        <div class="legend"><span><i style="background:var(--series-in)"></i>ในขอบข่าย/บางส่วน</span><span><i style="background:var(--series-out)"></i>นอกขอบข่าย</span></div>
+        <div class="hbar" id="byForDept"></div></div>
+    </div>
+
+    <div class="grid two">
+      <div class="card"><h3>ผู้ขอใช้งานมากที่สุด</h3>
+        <table><thead><tr><th>ชื่อ</th><th class="num">คำขอ</th><th class="num">นอกขอบข่าย</th><th class="num">กระชั้นชิด</th><th class="num">เวลารวม</th></tr></thead><tbody id="topReq"></tbody></table></div>
+      <div class="card"><h3>ประเภทงาน</h3>
+        <table><thead><tr><th>ประเภท</th><th class="num">คำขอ</th><th class="num">เวลารวม</th></tr></thead><tbody id="byType"></tbody></table>
+        <h3 style="margin-top:16px">สถานะ</h3>
+        <table><tbody id="byStatus"></tbody></table></div>
+    </div>
+    <p class="small muted">เวลารวมเป็นค่าประมาณจากการคัดกรอง (ปรับได้โดยหัวหน้ากลุ่ม) · กำลังงานคิดจากวันทำการ จ.–ศ. × ชั่วโมงทำงานที่ตั้งค่าไว้</p>
+  </div>
+</main>
+<script type="module">
+import { $, api, esc, fmtMin, fmtLead, header, todayBkk, STATUS, enableTips } from "/common.js";
+header("reports");
+let meta;
+const pct = (x) => (x == null ? "-" : `${Math.round(x * 100)}%`);
+
+function shift(dir) {
+  const d = new Date($("#date").value + "T00:00:00Z");
+  const p = $("#period").value;
+  if (p === "day") d.setUTCDate(d.getUTCDate() + dir);
+  else if (p === "week") d.setUTCDate(d.getUTCDate() + 7 * dir);
+  else if (p === "month") d.setUTCMonth(d.getUTCMonth() + dir);
+  else d.setUTCFullYear(d.getUTCFullYear() + dir);
+  $("#date").value = d.toISOString().slice(0, 10);
+  load();
+}
+
+function bucketLabel(b, period) {
+  if (period === "day") return `${b}:00`;
+  if (period === "week" || period === "month") return String(Number(b.slice(8, 10)));
+  const m = Number(b.slice(5, 7));
+  return ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."][m - 1];
+}
+
+function fullBuckets(rep) {
+  // เติมช่วงเวลาที่ไม่มีข้อมูลให้ครบแกน
+  const map = Object.fromEntries(rep.series.map((s) => [s.bucket, s]));
+  const keys = [];
+  if (rep.period === "day") for (let h = 0; h < 24; h++) keys.push(String(h).padStart(2, "0"));
+  else if (rep.period === "week" || rep.period === "month") {
+    for (let d = new Date(rep.start + "T00:00:00Z"); d.toISOString().slice(0, 10) < rep.end; d.setUTCDate(d.getUTCDate() + 1)) keys.push(d.toISOString().slice(0, 10));
+  } else {
+    for (let d = new Date(rep.start + "T00:00:00Z"); d.toISOString().slice(0, 10) < rep.end; d.setUTCMonth(d.getUTCMonth() + 1)) keys.push(d.toISOString().slice(0, 7));
+  }
+  return keys.map((k) => map[k] || { bucket: k, n: 0, in_n: 0, partial_n: 0, out_n: 0, minutes: 0 });
+}
+
+function renderSeries(rep) {
+  const rows = fullBuckets(rep);
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  const showTot = rows.length <= 31;
+  $("#series").innerHTML = rows.map((r) => {
+    const tip = `<b>${esc(bucketLabel(r.bucket, rep.period))}</b><br>ทั้งหมด ${r.n}<br>ในขอบข่าย ${r.in_n} · บางส่วน ${r.partial_n} · นอกขอบข่าย ${r.out_n}<br>ภาระงานที่รับ ${fmtMin(r.minutes)}`;
+    const seg = (v, c) => (v ? `<div class="seg" style="height:${(v / max) * 100}%;background:var(${c})"></div>` : "");
+    return `<div class="col" data-tip="${esc(tip)}">${showTot && r.n ? `<span class="tot">${r.n}</span>` : ""}${seg(r.out_n, "--series-out")}${seg(r.partial_n, "--series-partial")}${seg(r.in_n, "--series-in")}</div>`;
+  }).join("");
+  const every = Math.ceil(rows.length / 16);
+  $("#seriesX").innerHTML = rows.map((r, i) => `<span>${i % every === 0 ? esc(bucketLabel(r.bucket, rep.period)) : ""}</span>`).join("");
+  $("#seriesTable").innerHTML = `<tr><th>ช่วง</th><th class="num">ทั้งหมด</th><th class="num">ในขอบข่าย</th><th class="num">บางส่วน</th><th class="num">นอกขอบข่าย</th><th class="num">ภาระงาน</th></tr>` +
+    rows.filter((r) => r.n).map((r) => `<tr><td>${esc(r.bucket)}</td><td class="num">${r.n}</td><td class="num">${r.in_n}</td><td class="num">${r.partial_n}</td><td class="num">${r.out_n}</td><td class="num">${fmtMin(r.minutes)}</td></tr>`).join("");
+}
+
+function renderHbar(el, rows) {
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  el.innerHTML = rows.length ? rows.map((r) => {
+    const inn = r.n - r.out_n;
+    const tip = `<b>${esc(r.k)}</b><br>${r.n} คำขอ (นอกขอบข่าย ${r.out_n})<br>เวลารวม ${fmtMin(r.minutes)}`;
+    return `<div>${esc(r.k)}</div><div class="track" data-tip="${esc(tip)}"><div class="fill" style="width:${(r.n / max) * 80}%">
+      ${inn ? `<span style="flex:${inn};background:var(--series-in)"></span>` : ""}${r.out_n ? `<span style="flex:${r.out_n};background:var(--series-out)"></span>` : ""}</div>
+      <span class="val">${r.n}${r.out_n ? ` (นอก ${r.out_n})` : ""}</span></div>`;
+  }).join("") : `<div class="muted">ไม่มีข้อมูล</div>`;
+}
+
+function insights(rep) {
+  const s = rep.summary, out = [];
+  const outRow = rep.by_relevance.find((r) => r.k === "out_of_scope");
+  const partRow = rep.by_relevance.find((r) => r.k === "partial");
+  if (!s.total) return ["ยังไม่มีคำขอในช่วงนี้"];
+  if (outRow) out.push(`คำขอที่อยู่นอกขอบข่ายงานกลุ่มบริหารทั่วไป ${outRow.n} จาก ${s.total} รายการ (${pct(outRow.n / s.total)}) คิดเป็นเวลาประมาณ ${fmtMin(outRow.minutes)} — ในจำนวนนี้เจ้าหน้าที่ได้รับทำจริง ${fmtMin(s.est_minutes_out_of_scope_accepted)}`);
+  if (partRow) out.push(`งานที่เกี่ยวข้องบางส่วน (งานสนับสนุนกลุ่มอื่น) ${partRow.n} รายการ ประมาณ ${fmtMin(partRow.minutes)}`);
+  out.push(`ภาระงานที่รับไว้ ${fmtMin(s.est_minutes_accepted)} เทียบกำลังงาน ${fmtMin(rep.capacity_minutes)} (${rep.working_days} วันทำการ) = ${pct(s.utilization)}${s.utilization > 1 ? " ⛔ เกินกำลังของเจ้าหน้าที่ ควรพิจารณาจัดสรรงานหรือกำลังคนเพิ่ม" : s.utilization > 0.85 ? " ⚠️ ใกล้เต็มกำลัง" : ""}`);
+  if (s.rush) out.push(`คำขอที่แจ้งกระชั้นชิดกว่าข้อตกลง ${s.rush} รายการ (${pct(s.rush / s.total)}) ระยะเวลาแจ้งล่วงหน้าเฉลี่ย ${fmtLead(s.avg_lead_hours)}`);
+  const topOut = [...rep.by_requester_department].filter((r) => r.out_n > 0).sort((a, b) => b.out_n - a.out_n)[0];
+  if (topOut) out.push(`กลุ่มงานที่ส่งคำขอนอกขอบข่ายมากที่สุด: ${topOut.k} (${topOut.out_n} รายการ) — ควรประสานให้ใช้เจ้าหน้าที่/ช่องทางของกลุ่มงานนั้น`);
+  if (s.done) out.push(`ดำเนินการเสร็จ ${s.done} รายการ ตรงเวลา ${pct(s.on_time_rate)}`);
+  return out;
+}
+
+async function load() {
+  const period = $("#period").value, date = $("#date").value;
+  const rep = await api(`/api/reports?period=${period}&date=${date}`);
+  const s = rep.summary;
+  $("#label").textContent = rep.label;
+  $("#kTotal").textContent = s.total;
+  const outRow = rep.by_relevance.find((r) => r.k === "out_of_scope") || { n: 0, minutes: 0 };
+  $("#kOut").textContent = `${outRow.n} (${s.total ? pct(outRow.n / s.total) : "0%"})`;
+  $("#kOutMin").textContent = `≈ ${fmtMin(outRow.minutes)}`;
+  $("#kRush").textContent = s.rush;
+  $("#kLead").textContent = s.avg_lead_hours == null ? "" : `แจ้งล่วงหน้าเฉลี่ย ${fmtLead(s.avg_lead_hours)}`;
+  $("#kUtil").textContent = pct(s.utilization);
+  $("#uMeter").classList.toggle("over", s.utilization > 1);
+  $("#uMeter span").style.width = Math.min(100, s.utilization * 100) + "%";
+  $("#kUtilNote").textContent = `${fmtMin(s.est_minutes_accepted)} / ${fmtMin(rep.capacity_minutes)}`;
+  $("#kOnTime").textContent = pct(s.on_time_rate);
+  $("#kDone").textContent = `เสร็จ ${s.done} รายการ · เวลาจริง ${fmtMin(s.actual_minutes_done)}`;
+  $("#insights").innerHTML = insights(rep).map((t) => `<li>${esc(t)}</li>`).join("");
+  renderSeries(rep);
+  renderHbar($("#byReqDept"), rep.by_requester_department);
+  renderHbar($("#byForDept"), rep.by_for_department);
+  $("#topReq").innerHTML = rep.top_requesters.map((r) => `<tr><td>${esc(r.name)}<div class="small muted">${esc(r.position || "")}</div></td><td class="num">${r.n}</td><td class="num">${r.out_n}</td><td class="num">${r.rush_n}</td><td class="num">${fmtMin(r.minutes)}</td></tr>`).join("") || `<tr><td class="muted">ไม่มีข้อมูล</td></tr>`;
+  $("#byType").innerHTML = rep.by_task_type.map((r) => `<tr><td>${esc(meta.task_types.find((t) => t.key === r.k)?.label || r.k)}</td><td class="num">${r.n}</td><td class="num">${fmtMin(r.minutes)}</td></tr>`).join("");
+  $("#byStatus").innerHTML = rep.by_status.map((r) => `<tr><td>${STATUS[r.k]?.icon || ""} ${STATUS[r.k]?.label || esc(r.k)}</td><td class="num">${r.n}</td></tr>`).join("");
+}
+
+$("#period").addEventListener("change", load);
+$("#date").addEventListener("change", load);
+$("#prev").addEventListener("click", () => shift(-1));
+$("#next").addEventListener("click", () => shift(1));
+$("#print").addEventListener("click", () => print());
+$("#csv").addEventListener("click", () => {
+  const rep = { period: $("#period").value };
+  api(`/api/reports?period=${rep.period}&date=${$("#date").value}`).then((r) => (location.href = `/api/export.csv?from=${r.start}&to=${r.end}`));
+});
+
+meta = await api("/api/meta");
+$("#schoolName").textContent = meta.school_name;
+$("#date").value = todayBkk();
+const { user } = await api("/api/session");
+if (!user) $("#needLogin").classList.remove("hidden");
+else { $("#app").classList.remove("hidden"); enableTips($("#app")); load(); }
+</script>
+</body>
+</html>

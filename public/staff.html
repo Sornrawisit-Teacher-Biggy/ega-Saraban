@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>คิวงาน — กลุ่มบริหารทั่วไป</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <section class="card hidden" id="loginCard" style="max-width:420px;margin:40px auto">
+    <h2>เข้าสู่ระบบเจ้าหน้าที่ / หัวหน้ากลุ่ม</h2>
+    <form id="loginForm">
+      <label>ชื่อผู้ใช้</label><input name="username" required autocomplete="username">
+      <label>รหัสผ่าน</label><input name="pin" type="password" required autocomplete="current-password">
+      <div class="error" id="loginErr"></div>
+      <div class="actions"><button class="primary">เข้าสู่ระบบ</button></div>
+    </form>
+    <p class="small muted" id="setupHint"></p>
+  </section>
+
+  <div id="app" class="hidden">
+    <div class="row" style="align-items:center">
+      <h1 style="margin:0">คิวงาน</h1>
+      <div style="text-align:right" class="small">สวัสดี <b id="who"></b> <button id="logout" class="small">ออกจากระบบ</button></div>
+    </div>
+    <div class="grid kpi" style="margin:14px 0">
+      <div class="card kpi"><div class="l">ภาระงานคงค้าง + เสร็จวันนี้</div><div class="v" id="loadV">-</div>
+        <div class="meter" id="loadMeter"><span></span></div><div class="small muted" id="loadNote"></div></div>
+      <div class="card kpi"><div class="l">⏳ รอพิจารณา</div><div class="v" id="kPending">-</div></div>
+      <div class="card kpi"><div class="l">🛡️ รอหัวหน้ากลุ่มอนุมัติ</div><div class="v" id="kHead">-</div></div>
+      <div class="card kpi"><div class="l">⛔ ด่วนที่สุด/ด่วน ที่ยังเปิดอยู่</div><div class="v" id="kUrgent">-</div></div>
+    </div>
+    <div class="card">
+      <div class="tabs" id="tabs">
+        <button data-s="open" class="on">งานที่เปิดอยู่</button>
+        <button data-s="head">รอหัวหน้าอนุมัติ</button>
+        <button data-s="active">รับแล้ว/กำลังทำ</button>
+        <button data-s="closed">ปิดแล้ว</button>
+        <button data-s="all">ทั้งหมด</button>
+      </div>
+      <div style="overflow-x:auto"><table>
+        <thead><tr><th>เลขที่</th><th>เรื่อง / ผู้ขอ</th><th>ต้องการ</th><th>ขอบข่าย</th><th>ความสำคัญ</th><th class="num">ประมาณ</th><th>สถานะ</th></tr></thead>
+        <tbody id="qBody"></tbody>
+      </table></div>
+      <p class="muted small" id="qEmpty"></p>
+    </div>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <div class="dhead"><b id="dTitle"></b><button id="dClose">ปิด</button></div>
+  <div class="dbody" id="dBody"></div>
+</dialog>
+
+<script type="module">
+import { $, $$, api, esc, fmtDT, fmtLead, fmtMin, header, relTag, priTag, statusTag, REL, PRI } from "/common.js";
+header("staff");
+let me, tab = "open", meta;
+
+async function init() {
+  meta = await api("/api/meta");
+  $("#schoolName").textContent = meta.school_name;
+  const s = await api("/api/session");
+  me = s.user;
+  if (!me) {
+    $("#loginCard").classList.remove("hidden");
+    $("#app").classList.add("hidden");
+    if (meta.setup_needed) $("#setupHint").innerHTML = `ยังไม่มีผู้ใช้ในระบบ — <a href="/admin.html">ตั้งค่าครั้งแรก</a>`;
+    return;
+  }
+  $("#loginCard").classList.add("hidden");
+  $("#app").classList.remove("hidden");
+  $("#who").textContent = `${me.display_name} (${{ staff: "เจ้าหน้าที่", head: "หัวหน้ากลุ่ม", admin: "ผู้ดูแลระบบ" }[me.role]})`;
+  await load();
+}
+
+async function load() {
+  const [q, open] = await Promise.all([api(`/api/queue?status=${tab}`), tab === "open" ? null : api("/api/queue?status=open")]);
+  const openItems = (open || q).items;
+  const L = q.load;
+  const pct = L.capacity ? L.minutes / L.capacity : 0;
+  $("#loadV").textContent = `${Math.round(pct * 100)}%`;
+  $("#loadMeter").classList.toggle("over", pct > 1);
+  $("#loadMeter span").style.width = Math.min(100, pct * 100) + "%";
+  $("#loadNote").textContent = `${fmtMin(L.minutes)} จากกำลังงาน ${fmtMin(L.capacity)}/วัน${pct > 1 ? " — ⛔ เกินกำลัง ควรชะลอการรับงานนอกขอบข่าย" : ""}`;
+  $("#kPending").textContent = openItems.filter((r) => r.status === "pending").length;
+  $("#kHead").textContent = openItems.filter((r) => r.status === "pending" && r.needs_head_approval).length;
+  $("#kUrgent").textContent = openItems.filter((r) => ["urgent", "high"].includes(r.ai_priority)).length;
+
+  $("#qBody").innerHTML = q.items.map((r) => `<tr class="click" data-id="${r.id}">
+    <td>${esc(r.code)}${r.needs_head_approval && r.status === "pending" ? `<div class="small">🛡️ รอหัวหน้า</div>` : ""}</td>
+    <td><b>${esc(r.title)}</b><div class="small muted">${esc(r.requester_name)} · ${esc(r.requester_department || "")} → ${esc(r.for_department || "")}</div></td>
+    <td class="small">${fmtDT(r.due_at)}${r.is_rush ? `<div>⚠️ กระชั้นชิด (${fmtLead(r.lead_hours)})</div>` : ""}</td>
+    <td>${relTag(r.ai_relevance)}</td><td>${priTag(r.ai_priority)}</td>
+    <td class="num">${fmtMin(r.ai_est_minutes)}</td><td>${statusTag(r.status)}</td></tr>`).join("");
+  $("#qEmpty").textContent = q.items.length ? "" : "ไม่มีรายการ";
+}
+
+async function openDetail(id) {
+  const r = await api(`/api/requests/${id}`);
+  const isHead = me.role !== "staff";
+  const refs = JSON.parse(r.ai_references || "[]");
+  $("#dTitle").textContent = `${r.code} — ${r.title}`;
+  const can = (s) => s.includes(r.status);
+  $("#dBody").innerHTML = `
+    <dl class="kv">
+      <dt>ใคร</dt><dd>${esc(r.requester_name)} ${r.requester_position ? `(${esc(r.requester_position)})` : ""} · ${esc(r.requester_department || "")} ${r.requester_phone ? `· โทร ${esc(r.requester_phone)}` : ""}</dd>
+      <dt>ทำอะไร</dt><dd>${esc(meta.task_types.find((t) => t.key === r.task_type)?.label || r.task_type)}<br>${esc(r.detail || "")}${r.quantity ? `<br>จำนวน ${r.quantity}` : ""}</dd>
+      <dt>ให้กลุ่มงานไหน</dt><dd>${esc(r.for_department || "")}</dd>
+      <dt>สั่งเมื่อไหร่</dt><dd>${fmtDT(r.ordered_at)}</dd>
+      <dt>เอาเมื่อไหร่</dt><dd>${fmtDT(r.due_at)} <span class="muted">(ล่วงหน้า ${fmtLead(r.lead_hours)})</span> ${r.is_rush ? "⚠️ กระชั้นชิด" : ""}</dd>
+      ${r.doc_link ? `<dt>ไฟล์</dt><dd><a href="${esc(r.doc_link)}" target="_blank" rel="noopener noreferrer">เปิดลิงก์</a></dd>` : ""}
+    </dl>
+    <div class="ai-box">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${relTag(r.ai_relevance)} ${priTag(r.ai_priority)}
+        <span class="tag">คะแนนความเกี่ยวข้อง ${r.ai_relevance_score ?? "-"}/100</span><span class="tag">⏱ ${fmtMin(r.ai_est_minutes)}</span></div>
+      <div><b>หมวดงาน:</b> ${esc(r.ai_category)}</div>
+      <div><b>เหตุผล:</b> ${esc(r.ai_reason)}</div>
+      <div><b>ผู้รับผิดชอบที่เหมาะสม:</b> ${esc(r.ai_suggested_owner)}</div>
+      <div><b>ข้อเสนอแนะ:</b> ${esc(r.ai_advice)}</div>
+      ${refs.length ? `<div class="small"><b>อ้างอิง:</b> ${refs.map(esc).join(" · ")}</div>` : ""}
+      <div class="small muted">ที่มา: ${r.ai_source === "claude" ? "AI (Claude)" : "ระบบกฎพื้นฐาน"}</div>
+    </div>
+    ${r.needs_head_approval && r.status === "pending" && !isHead ? `<div class="notice warn">🛡️ คำขอนี้ต้องให้หัวหน้ากลุ่มบริหารทั่วไปอนุมัติก่อน เจ้าหน้าที่ไม่ต้องตัดสินใจเอง สามารถแจ้งผู้ขอว่า "อยู่ระหว่างหัวหน้ากลุ่มพิจารณาในระบบ"</div>` : ""}
+    ${r.decision_note ? `<div class="notice"><b>บันทึกการพิจารณา:</b> ${esc(r.decision_note)} <span class="small muted">— ${esc(r.decision_by_name || "")} ${fmtDT(r.decided_at)}</span></div>` : ""}
+    <label>หมายเหตุ / เหตุผล <span class="hint">(จำเป็นเมื่อไม่รับหรือส่งต่อ — ผู้ขอจะเห็นข้อความนี้)</span></label>
+    <textarea id="aNote"></textarea>
+    <div class="actions">
+      ${can(["pending"]) && (!r.needs_head_approval || isHead) ? `<button class="primary" data-a="accept">รับงาน</button>` : ""}
+      ${can(["pending", "accepted"]) ? `<button data-a="redirect">ส่งต่อกลุ่มงานที่รับผิดชอบ</button><button class="danger" data-a="reject">ไม่รับงาน</button>` : ""}
+      ${can(["accepted"]) ? `<button class="primary" data-a="start">เริ่มทำ</button>` : ""}
+      ${can(["accepted", "in_progress"]) ? `<input id="aMin" type="number" min="1" placeholder="ใช้เวลาจริง (นาที)" style="max-width:190px"><button class="primary" data-a="done">ทำเสร็จแล้ว</button>` : ""}
+    </div>
+    ${isHead ? `<details style="margin-top:14px"><summary>หัวหน้ากลุ่ม: ปรับผลคัดกรอง / ให้ AI วิเคราะห์ใหม่</summary>
+      <div class="row">
+        <div><label>ขอบข่าย</label><select id="oRel"><option value="">(คงเดิม)</option>${Object.entries(REL).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select></div>
+        <div><label>ความสำคัญ</label><select id="oPri"><option value="">(คงเดิม)</option>${Object.entries(PRI).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select></div>
+        <div><label>เวลาประมาณ (นาที)</label><input id="oMin" type="number" min="1"></div>
+      </div>
+      <div class="actions"><button data-a="override">บันทึกการปรับ</button><button data-a="rescreen">ให้ AI วิเคราะห์ใหม่</button></div>
+    </details>` : ""}
+    <div class="error" id="aErr"></div>
+    <h3 style="margin-top:14px">ประวัติ</h3>
+    <ul class="timeline">${r.events.map((e) => `<li>${fmtDT(e.at)} — ${esc(e.actor)}: ${esc(e.action)} ${e.note ? `(${esc(e.note)})` : ""}</li>`).join("")}</ul>`;
+  $("#dBody").onclick = async (e) => {
+    const a = e.target.dataset.a;
+    if (!a) return;
+    $("#aErr").textContent = "";
+    try {
+      if (a === "rescreen") await api(`/api/requests/${id}/rescreen`, { method: "POST" });
+      else await api(`/api/requests/${id}/action`, { method: "POST", body: {
+        action: a, note: $("#aNote").value, actual_minutes: $("#aMin")?.value,
+        relevance: $("#oRel")?.value, priority: $("#oPri")?.value, est_minutes: $("#oMin")?.value || null } });
+      await openDetail(id);
+      await load();
+    } catch (err) { $("#aErr").textContent = err.message; }
+  };
+  if (!$("#dlg").open) $("#dlg").showModal();
+}
+
+$("#qBody").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openDetail(tr.dataset.id); });
+$("#dClose").addEventListener("click", () => $("#dlg").close());
+$("#tabs").addEventListener("click", (e) => {
+  if (!e.target.dataset.s) return;
+  tab = e.target.dataset.s;
+  $$("#tabs button").forEach((b) => b.classList.toggle("on", b === e.target));
+  load();
+});
+$("#loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try { await api("/api/login", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); await init(); }
+  catch (err) { $("#loginErr").textContent = err.message; }
+});
+$("#logout").addEventListener("click", async () => { await api("/api/logout", { method: "POST" }); location.reload(); });
+setInterval(() => { if (me && !$("#dlg").open) load(); }, 60000);
+init();
+</script>
+</body>
+</html>

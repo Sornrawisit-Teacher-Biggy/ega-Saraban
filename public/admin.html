@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ตั้งค่าระบบ — กลุ่มบริหารทั่วไป</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <section class="card hidden" id="setupCard" style="max-width:520px;margin:30px auto">
+    <h2>ตั้งค่าครั้งแรก</h2>
+    <p class="muted">สร้างบัญชีผู้ดูแลระบบ (แนะนำ: หัวหน้ากลุ่มบริหารทั่วไป) ระบบจะเพิ่มฐานความรู้ตั้งต้นให้อัตโนมัติ</p>
+    <form id="setupForm">
+      <label>ชื่อที่แสดง</label><input name="display_name" required>
+      <label>ชื่อผู้ใช้ (ภาษาอังกฤษ)</label><input name="username" required pattern="[a-zA-Z0-9_.\-]{3,40}">
+      <label>รหัสผ่าน (อย่างน้อย 6 ตัว)</label><input name="pin" type="password" required minlength="6">
+      <div class="error" id="setupErr"></div>
+      <div class="actions"><button class="primary">สร้างบัญชี</button></div>
+    </form>
+  </section>
+
+  <div class="card hidden" id="needLogin">กรุณา <a href="/staff.html">เข้าสู่ระบบ</a> ด้วยบัญชีหัวหน้ากลุ่มหรือผู้ดูแลระบบ</div>
+
+  <div id="app" class="hidden">
+    <h1>ตั้งค่าระบบ</h1>
+
+    <section class="card">
+      <h2>ข้อตกลงการรับงาน</h2>
+      <form id="settingsForm" class="row">
+        <div><label>แจ้งล่วงหน้าขั้นต่ำ (ชั่วโมง)</label><input name="min_lead_hours" type="number" min="0"></div>
+        <div><label>กำลังงานเจ้าหน้าที่ต่อวัน (นาที)</label><input name="daily_capacity_min" type="number" min="30"></div>
+        <div><label>งานนอกขอบข่ายต้องให้หัวหน้าอนุมัติ</label><select name="require_head_for_out_of_scope"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
+        <div><label>งานกระชั้นชิดต้องให้หัวหน้าอนุมัติ</label><select name="require_head_for_rush"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
+        <div style="flex:0 0 auto"><button class="primary">บันทึก</button></div>
+      </form>
+      <div class="small muted" id="settingsMsg"></div>
+    </section>
+
+    <section class="card">
+      <h2>ฐานความรู้สำหรับ AI (ระเบียบ / คู่มือปฏิบัติงาน / คำสั่งมอบหมายงาน)</h2>
+      <p class="small muted">AI จะอ้างอิงเฉพาะเอกสารที่เปิดใช้งานด้านล่างในการตัดสินว่างานเกี่ยวข้องกับกลุ่มบริหารทั่วไปหรือไม่
+        — ควรวางเนื้อหา <b>คู่มือปฏิบัติงานกลุ่มบริหารทั่วไป</b> และ <b>คำสั่งแต่งตั้ง/มอบหมายงาน</b> ฉบับจริงของโรงเรียน (คัดลอกข้อความจาก PDF/Word มาวาง)</p>
+      <div id="kbList"></div>
+      <h3 style="margin-top:16px" id="kbFormTitle">เพิ่มเอกสาร</h3>
+      <form id="kbForm">
+        <input type="hidden" name="id">
+        <div class="row">
+          <div><label>ชื่อเอกสาร</label><input name="title" required></div>
+          <div style="flex:0 1 220px"><label>หมวด</label><select name="category"><option>ขอบข่ายงาน</option><option>ระเบียบ</option><option>คู่มือ</option><option>คำสั่งมอบหมายงาน</option><option>นโยบายกลุ่มงาน</option></select></div>
+          <div style="flex:0 1 140px"><label>ใช้งาน</label><select name="active"><option value="1">เปิด</option><option value="0">ปิด</option></select></div>
+        </div>
+        <label>เนื้อหา</label><textarea name="content" required style="min-height:200px"></textarea>
+        <div class="error" id="kbErr"></div>
+        <div class="actions"><button class="primary">บันทึกเอกสาร</button><button type="reset" id="kbReset">ล้างฟอร์ม</button></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>ผู้ใช้งาน (เจ้าหน้าที่ / หัวหน้ากลุ่ม)</h2>
+      <table><thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อ</th><th>บทบาท</th><th class="num">กำลังงาน/วัน</th><th>สถานะ</th><th></th></tr></thead><tbody id="staffBody"></tbody></table>
+      <h3 style="margin-top:16px" id="staffFormTitle">เพิ่มผู้ใช้</h3>
+      <form id="staffForm">
+        <input type="hidden" name="id">
+        <div class="row">
+          <div><label>ชื่อผู้ใช้</label><input name="username"></div>
+          <div><label>ชื่อที่แสดง</label><input name="display_name" required></div>
+          <div><label>บทบาท</label><select name="role"><option value="staff">เจ้าหน้าที่</option><option value="head">หัวหน้ากลุ่ม</option><option value="admin">ผู้ดูแลระบบ</option></select></div>
+          <div><label>กำลังงาน/วัน (นาที)</label><input name="daily_capacity_min" type="number" value="360"></div>
+          <div><label>รหัสผ่าน <span class="hint">(เว้นว่าง = ไม่เปลี่ยน)</span></label><input name="pin" type="password" minlength="6"></div>
+          <div><label>สถานะ</label><select name="active"><option value="1">ใช้งาน</option><option value="0">ปิด</option></select></div>
+        </div>
+        <div class="error" id="staffErr"></div>
+        <div class="actions"><button class="primary">บันทึกผู้ใช้</button><button type="reset">ล้างฟอร์ม</button></div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>กลุ่มงาน / หน่วยงาน</h2>
+      <p id="deptList" class="small"></p>
+      <form id="deptForm" class="row"><div><input name="name" placeholder="ชื่อกลุ่มงานใหม่" required></div><div style="flex:0 0 auto"><button>เพิ่ม</button></div></form>
+    </section>
+
+    <section class="card">
+      <h2>ช่องทางให้ครูเข้าใช้งาน</h2>
+      <p>พิมพ์ลิงก์นี้ติดหน้าห้อง / ส่งในกลุ่มไลน์โรงเรียน: <b id="publicUrl"></b></p>
+      <p class="small muted">แนะนำทำ QR Code จากลิงก์นี้ติดที่โต๊ะเจ้าหน้าที่ พร้อมข้อความ "ขอใช้งานผ่านระบบเท่านั้น ตามข้อตกลงของโรงเรียน"</p>
+    </section>
+  </div>
+</main>
+<script type="module">
+import { $, api, esc, header } from "/common.js";
+header("admin");
+let kb = [], staff = [];
+const form = (f) => Object.fromEntries(new FormData(f));
+const F = (f, name) => f.elements.namedItem(name);
+
+async function init() {
+  const meta = await api("/api/meta");
+  $("#schoolName").textContent = meta.school_name;
+  $("#publicUrl").textContent = location.origin + "/";
+  $("#deptList").textContent = meta.departments.map((d) => d.name).join(" · ");
+  if (meta.setup_needed) return $("#setupCard").classList.remove("hidden");
+  const { user } = await api("/api/session");
+  if (!user || user.role === "staff") return $("#needLogin").classList.remove("hidden");
+  $("#app").classList.remove("hidden");
+  await Promise.all([loadSettings(), loadKb(), loadStaff()]);
+}
+
+async function loadSettings() {
+  const s = await api("/api/settings");
+  for (const [k, v] of Object.entries(s)) { const el = $(`#settingsForm [name=${k}]`); if (el) el.value = v; }
+}
+async function loadKb() {
+  kb = await api("/api/kb");
+  $("#kbList").innerHTML = `<table><thead><tr><th>เอกสาร</th><th>หมวด</th><th class="num">ความยาว</th><th>ใช้งาน</th><th></th></tr></thead><tbody>${kb.map((d) =>
+    `<tr><td>${esc(d.title)}</td><td>${esc(d.category)}</td><td class="num">${d.content.length.toLocaleString()} ตัวอักษร</td><td>${d.active ? "✅" : "—"}</td>
+     <td><button class="small" data-edit="${d.id}">แก้ไข</button> <button class="small danger" data-del="${d.id}">ลบ</button></td></tr>`).join("")}</tbody></table>`;
+}
+async function loadStaff() {
+  staff = await api("/api/staff");
+  const roles = { staff: "เจ้าหน้าที่", head: "หัวหน้ากลุ่ม", admin: "ผู้ดูแลระบบ" };
+  $("#staffBody").innerHTML = staff.map((u) => `<tr><td>${esc(u.username)}</td><td>${esc(u.display_name)}</td><td>${roles[u.role]}</td>
+    <td class="num">${u.daily_capacity_min}</td><td>${u.active ? "ใช้งาน" : "ปิด"}</td><td><button class="small" data-edit="${u.id}">แก้ไข</button></td></tr>`).join("");
+}
+
+$("#setupForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try { await api("/api/setup", { method: "POST", body: form(e.target) }); alert("สร้างบัญชีแล้ว กรุณาเข้าสู่ระบบ"); location.href = "/staff.html"; }
+  catch (err) { $("#setupErr").textContent = err.message; }
+});
+$("#settingsForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await api("/api/settings", { method: "POST", body: form(e.target) });
+  $("#settingsMsg").textContent = "บันทึกแล้ว";
+});
+$("#kbList").addEventListener("click", async (e) => {
+  const id = Number(e.target.dataset.edit || e.target.dataset.del);
+  if (!id) return;
+  if (e.target.dataset.del) {
+    if (!confirm("ลบเอกสารนี้?")) return;
+    await api(`/api/kb/${id}`, { method: "DELETE" });
+    return loadKb();
+  }
+  const d = kb.find((x) => x.id === id), f = $("#kbForm");
+  F(f, "id").value = d.id; F(f, "title").value = d.title; F(f, "category").value = d.category; F(f, "content").value = d.content; F(f, "active").value = d.active ? "1" : "0";
+  $("#kbFormTitle").textContent = "แก้ไขเอกสาร";
+  f.scrollIntoView({ behavior: "smooth" });
+});
+$("#kbReset").addEventListener("click", () => { F($("#kbForm"), "id").value = ""; $("#kbFormTitle").textContent = "เพิ่มเอกสาร"; });
+$("#kbForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const b = form(e.target);
+  b.active = b.active === "1";
+  try { await api("/api/kb", { method: "POST", body: b }); e.target.reset(); F(e.target, "id").value = ""; $("#kbFormTitle").textContent = "เพิ่มเอกสาร"; await loadKb(); }
+  catch (err) { $("#kbErr").textContent = err.message; }
+});
+$("#staffBody").addEventListener("click", (e) => {
+  const u = staff.find((x) => x.id === Number(e.target.dataset.edit));
+  if (!u) return;
+  const f = $("#staffForm");
+  F(f, "id").value = u.id; F(f, "username").value = u.username; F(f, "username").disabled = true; F(f, "display_name").value = u.display_name;
+  F(f, "role").value = u.role; F(f, "daily_capacity_min").value = u.daily_capacity_min; F(f, "active").value = u.active ? "1" : "0";
+  $("#staffFormTitle").textContent = `แก้ไขผู้ใช้ ${u.username}`;
+});
+$("#staffForm").addEventListener("reset", (e) => { F(e.target, "username").disabled = false; $("#staffFormTitle").textContent = "เพิ่มผู้ใช้"; });
+$("#staffForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const b = form(e.target);
+  b.active = b.active === "1";
+  try { await api("/api/staff", { method: "POST", body: b }); e.target.reset(); F(e.target, "id").value = ""; await loadStaff(); }
+  catch (err) { $("#staffErr").textContent = err.message; }
+});
+$("#deptForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  await api("/api/departments", { method: "POST", body: form(e.target) });
+  location.reload();
+});
+init();
+</script>
+</body>
+</html>
