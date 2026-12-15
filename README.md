@@ -4,7 +4,8 @@
 ทะเบียนหนังสือรับ–ส่ง (FM-GA-01) และคัดกรองคำขอรับบริการ ตามคู่มือ **PWK-MAN-GA-001 v0.4** (SOP-GA-01 ถึง 04)
 การออกแบบและตารางเทียบมาตรฐานกับคู่มือ: [docs/STANDARDS.md](docs/STANDARDS.md)
 การเชื่อมต่อข้อมูลกับ E-Saraban หลัก / Smart Office สพม.สุรินทร์: [docs/INTEGRATION.md](docs/INTEGRATION.md)
-ทำไมต้องยื่นผ่านระบบ (หลักคิด ข้อความเชิญชวน ร่างประกาศ ระเบียบอ้างอิง): [docs/WHY.md](docs/WHY.md)
+แนวทางการขอรับบริการ (หลักการ ข้อความเชิญชวน ร่างประกาศ ระเบียบอ้างอิง): [docs/WHY.md](docs/WHY.md)
+จัดเก็บข้อมูลใน Google Sheets และไฟล์/รูปภาพใน Google Drive (Apps Script): [docs/GOOGLE.md](docs/GOOGLE.md)
 ใช้อัตลักษณ์เดียวกับระบบแจ้งซ่อม PWK (แบนเนอร์มาตรฐาน PWK v11 ใน `public/pwk-banner.css` และรูปใน `public/assets/`)
 
 เว็บแอปเป็น "ประตูเดียว" สำหรับขอใช้งานเจ้าหน้าที่กลุ่มบริหารทั่วไป:
@@ -74,6 +75,7 @@ npm run dev
 5. ไปที่ Worker `ega-saraban` → **Settings → Variables and Secrets** → Add:
    - `ADMIN_PASSWORD` (ชนิด Secret) = รหัสผ่านของเจ้าหน้าที่สำนักงาน
    - `ANTHROPIC_API_KEY` (ชนิด Secret, ไม่บังคับ) = เปิดการคัดกรองด้วย AI
+   - `GSYNC_URL` และ `GSYNC_SECRET` (ชนิด Secret, ไม่บังคับ) = เปิดการเก็บข้อมูลใน Google Sheets และไฟล์แนบใน Google Drive ตาม [docs/GOOGLE.md](docs/GOOGLE.md)
 6. เปิด `https://ega-saraban.<subdomain>.workers.dev/staff.html` แล้วเข้าด้วยรหัสผ่าน
 
 ทุกครั้งที่ push ขึ้น branch ที่เลือก Cloudflare จะ deploy ใหม่ให้อัตโนมัติ

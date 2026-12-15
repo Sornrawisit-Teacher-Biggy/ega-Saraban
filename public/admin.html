@@ -59,6 +59,23 @@
     </section>
 
     <section class="card">
+      <h2>จัดเก็บข้อมูลใน Google Sheets และไฟล์ใน Google Drive</h2>
+      <p class="small muted" style="margin-top:0">ระบบส่งข้อมูลคำขอ ทะเบียนหนังสือ การติดต่อประสานงาน สถิติการใช้งาน และสรุปรายวัน ไปบันทึกใน Google Sheets ทุก 10 นาที
+        ไฟล์แนบและรูปภาพจัดเก็บใน Google Drive แยกโฟลเดอร์ตามปี พ.ศ. และประเภท · หนังสือชั้นความลับจะไม่ส่งสาระและไฟล์ออกนอกระบบ
+        · วิธีติดตั้งดูที่ <code>docs/GOOGLE.md</code></p>
+      <div id="gState" class="notice small">กำลังตรวจสอบ…</div>
+      <form id="gForm" class="row">
+        <div style="flex:1 1 100%"><label>Google Sheets เก็บข้อมูลการใช้งานและรายละเอียด</label><input name="google_sheet_url" type="url"></div>
+        <div style="flex:1 1 100%"><label>โฟลเดอร์ Google Drive เก็บไฟล์และรูปภาพ</label><input name="google_folder_url" type="url"></div>
+        <div style="flex:1 1 100%"><label>แหล่งข้อมูล Bigdata ของโรงเรียน (อ่านอย่างเดียว)</label><input name="bigdata_url" type="url"></div>
+        <div style="flex:0 0 auto"><button class="primary">บันทึกลิงก์</button></div>
+      </form>
+      <div class="actions"><span id="gLinks" class="small"></span>
+        <button id="gPing">🔌 ทดสอบการเชื่อมต่อ</button><button id="gSync" class="primary">🔄 ซิงก์ข้อมูลตอนนี้</button></div>
+      <div id="gOut"></div>
+    </section>
+
+    <section class="card">
       <h2>สถิติการใช้งานระบบ (หลังบ้าน) สำหรับวิเคราะห์และพัฒนาระบบ</h2>
       <p class="small muted" style="margin-top:0">เก็บแบบไม่ระบุตัวตน (เลขสุ่มต่อการเปิดใช้งาน ไม่เก็บชื่อหรือข้อความที่กรอก) ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 · เก็บไม่เกิน 400 วัน</p>
       <div class="row" style="align-items:center">
@@ -121,7 +138,7 @@
   </div>
 </main>
 <script type="module">
-import { $, $$, api, esc, header, confirmBox, alertBox, modal, copyText, fmtMin } from "/common.js";
+import { $, $$, api, esc, header, confirmBox, alertBox, modal, copyText, fmtMin, fmtDT, toast } from "/common.js";
 header("admin");
 let kb = [], staff = [];
 const form = (f) => Object.fromEntries(new FormData(f));
@@ -139,14 +156,15 @@ async function init() {
   $$(".origin").forEach((e) => (e.textContent = location.origin));
   $("#keyNew").classList.toggle("hidden", user.role !== "admin");
   $("#keyDel").classList.toggle("hidden", user.role !== "admin");
-  await Promise.all([loadSettings(), loadKb(), loadStaff(), loadUsage()]);
+  $("#gPing").classList.toggle("hidden", user.role !== "admin");
+  await Promise.all([loadSettings(), loadKb(), loadStaff(), loadUsage(), loadGoogle()]);
 }
 
 const EV_TH = { page_view: "เปิดหน้า", form_open: "เปิดแบบคำขอ", form_step: "ผ่านขั้นตอนแบบคำขอ", form_submit: "ยื่นคำขอสำเร็จ", form_error: "กรอกผิด/ไม่ครบ",
   form_abandon: "ปิดแบบคำขอก่อนยื่น", register_done: "ลงทะเบียนผู้ยื่นใหม่", why_open: "อ่านแนวทางการขอรับบริการ", precheck_click: "ให้ AI วิเคราะห์ก่อนยื่น",
   ai_prompt_open: "เปิดผู้ช่วยพรอมต์ AI", ai_prompt_copy: "คัดลอกพรอมต์", ai_open_chatgpt: "เปิด ChatGPT", ai_open_gemini: "เปิด Gemini", ai_open_claude: "เปิด Claude",
   track_open: "ติดตามคำขอ", share_copy: "คัดลอกข้อความยืนยัน", paste_parse: "วางข้อความจาก Smart Office", import_done: "นำเข้าข้อมูล", export_csv: "ส่งออกข้อมูล",
-  contact_log: "บันทึกการติดต่อ", print: "พิมพ์รายงาน" };
+  contact_log: "บันทึกการติดต่อ", print: "พิมพ์รายงาน", file_upload: "แนบไฟล์" };
 const DEV_TH = { mobile: "📱 มือถือ", tablet: "📲 แท็บเล็ต/iPad", desktop: "💻 คอมพิวเตอร์", unknown: "ไม่ทราบ" };
 const CH_TH = { web: "🌐 ยื่นผ่านระบบ", verbal: "🗣️ วาจา", phone: "📞 โทรศัพท์", line: "💬 LINE", walk_in: "🚶 มาติดต่อ" };
 async function loadUsage() {
@@ -182,6 +200,52 @@ $("#keyDel").addEventListener("click", async () => {
   if (!(await confirmBox("ยกเลิกกุญแจเชื่อมต่อ ระบบภายนอกจะดึง/ส่งข้อมูลไม่ได้จนกว่าจะออกกุญแจใหม่", { danger: true, ok: "ยกเลิกกุญแจ" }))) return;
   await api("/api/exchange/key", { method: "DELETE" });
   loadSettings();
+});
+
+// ───── Google Sheets / Drive ─────
+const G_TABLE = { requests: "คำขอ", letters: "หนังสือ", contacts: "การติดต่อ", usage: "สถิติ", files: "ไฟล์" };
+async function loadGoogle() {
+  const g = await api("/api/google/status");
+  const last = g.last
+    ? `ซิงก์ล่าสุด ${fmtDT(g.last.at)} ${g.last.ok ? "✅ สำเร็จ" : `⚠️ ไม่สำเร็จ: ${esc(g.last.error)}`}${g.last.counts ? ` · ${Object.entries(g.last.counts).map(([k, n]) => `${G_TABLE[k] ?? k} ${n}`).join(" · ")}` : ""}`
+    : "ยังไม่เคยซิงก์";
+  $("#gState").className = `notice small ${g.enabled ? "" : "warn"}`;
+  $("#gState").innerHTML = g.enabled
+    ? `🟢 เชื่อมต่อแล้ว · ${last}<br>รอส่ง: คำขอ ${g.pending?.requests ?? 0} รายการ · สถิติ ${g.pending?.usage ?? 0} รายการ`
+    : `🟠 ยังไม่ได้เชื่อมต่อ: ต้องตั้ง Secret <code>GSYNC_URL</code>${g.url_set ? " ✓" : ""} และ <code>GSYNC_SECRET</code>${g.secret_set ? " ✓" : ""} ใน Cloudflare ตามขั้นตอนใน docs/GOOGLE.md
+       (ระหว่างนี้ข้อมูลยังเก็บครบในฐานข้อมูลของระบบ และจะส่งย้อนหลังให้ทั้งหมดเมื่อเชื่อมต่อสำเร็จ)`;
+  const link = (u, t) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : "");
+  $("#gLinks").innerHTML = [link(g.sheet_url, "📊 เปิด Google Sheets"), link(g.folder_url, "📁 เปิดโฟลเดอร์ไฟล์"), link(g.bigdata_url, "🗄️ เปิด Bigdata")].filter(Boolean).join(" · ");
+  for (const k of ["google_sheet_url", "google_folder_url", "bigdata_url"]) F($("#gForm"), k).value = g[k.replace("google_", "")] ?? g[k] ?? "";
+  $("#gSync").disabled = !g.enabled;
+  $("#gPing").disabled = !g.enabled;
+}
+$("#gForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try { await api("/api/settings", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); toast("บันทึกลิงก์แล้ว"); loadGoogle(); }
+  catch (err) { alertBox(err.message); }
+});
+$("#gSync").addEventListener("click", async (e) => {
+  e.target.disabled = true;
+  try {
+    const r = await api("/api/google/sync", { method: "POST" });
+    toast(`ซิงก์แล้ว: ${Object.entries(r.counts ?? {}).map(([k, n]) => `${G_TABLE[k] ?? k} ${n}`).join(" · ")}`, 4000);
+  } catch (err) { alertBox(err.message, "ซิงก์ไม่สำเร็จ"); }
+  await loadGoogle();
+});
+$("#gPing").addEventListener("click", async (e) => {
+  e.target.disabled = true;
+  try {
+    const r = await api("/api/google/ping", { method: "POST" });
+    const b = r.bigdata ?? {};
+    $("#gOut").innerHTML = `<dl class="kv small">
+      <dt>Google Sheets</dt><dd>✅ ${esc(r.sheet.title)} · แผ่นงาน ${r.sheet.tabs.map(esc).join(", ")}</dd>
+      <dt>โฟลเดอร์ Drive</dt><dd>✅ ${esc(r.folder.name)}</dd>
+      <dt>Bigdata</dt><dd>${b.ok ? `✅ ${esc(b.title)}<div style="overflow-x:auto"><table><thead><tr><th>แผ่นงาน</th><th class="num">แถว</th><th>หัวคอลัมน์</th></tr></thead><tbody>
+        ${b.sheets.map((s) => `<tr><td>${esc(s.name)}</td><td class="num">${s.rows}</td><td class="small">${s.headers.filter(Boolean).map(esc).join(" · ")}</td></tr>`).join("")}</tbody></table></div>`
+        : `⚠️ ${esc(b.title ?? "")} ${esc(b.error ?? "")}`}</dd></dl>`;
+  } catch (err) { alertBox(err.message, "ทดสอบการเชื่อมต่อไม่สำเร็จ"); }
+  e.target.disabled = false;
 });
 
 async function loadSettings() {

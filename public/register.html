@@ -111,7 +111,7 @@
 </dialog>
 
 <script type="module">
-import { $, $$, api, esc, fmtDT, header, todayBkk, LETTER_STATUS, SPEED, SECRET, alertBox, modal, toast, track, labelTable } from "/common.js";
+import { $, $$, api, esc, fmtDT, header, todayBkk, LETTER_STATUS, SPEED, SECRET, alertBox, modal, toast, track, labelTable, attachPanel } from "/common.js";
 header("register");
 let meta, me, dir = "in", view = "open", replacesId = null;
 
@@ -261,8 +261,9 @@ async function openDetail(id) {
       <label>${r.direction === "in" ? "ผลการดำเนินงาน/รายงานปิดกำหนดเวลาของเจ้าภาพ" : "หลักฐานยืนยันการรับจากปลายทาง และการเก็บสำเนาคู่ฉบับ"}</label><input id="aClose" maxlength="500">
       <div class="actions"><button class="primary" data-act="close">ปิดงาน</button></div></details>`);
   if (open && r.secrecy === "normal")
-    act.push(`<details class="card" style="margin:8px 0"><summary><b>📎 แนบ/เปลี่ยนลิงก์ไฟล์สแกน</b></summary>
-      <p class="small muted">ตั้งชื่อไฟล์ตามมาตรฐาน <code>${esc(r.file_name)}</code> แล้วอัปโหลดเข้าคลังเอกสาร Google Drive</p>
+    act.push(`<details class="card" style="margin:8px 0"${meta.files_enabled ? " open" : ""}><summary><b>📎 แนบไฟล์สแกน / รูปภาพ</b></summary>
+      ${meta.files_enabled ? `<div id="letterFiles" class="small muted">กำลังโหลด…</div><p class="small muted" style="margin-top:8px">หรือวางลิงก์ไฟล์ที่อยู่ใน Google Drive แล้ว</p>`
+        : `<p class="small muted">ตั้งชื่อไฟล์ตามมาตรฐาน <code>${esc(r.file_name)}</code> แล้วอัปโหลดเข้าคลังเอกสาร Google Drive</p>`}
       <input id="aFile" type="url" placeholder="https://drive.google.com/..."><div class="actions"><button data-act="attach">บันทึกลิงก์</button></div></details>`);
   if (open)
     act.push(`<details class="card" style="margin:8px 0"><summary><b>🚫 ยกเลิก / แก้ไขโดยออกเลขใหม่</b></summary>
@@ -297,6 +298,7 @@ async function openDetail(id) {
     ${act.join("")}
     <h3 style="margin-top:14px">ปูมบันทึกการดำเนินการ (Audit Log)</h3>
     <ul class="timeline">${r.events.map((e) => `<li>${fmtDT(e.created_at)} — ${esc(e.actor)}: ${esc(e.action)}${e.note ? ` (${esc(e.note)})` : ""}</li>`).join("")}</ul>`;
+  if ($("#letterFiles")) attachPanel($("#letterFiles"), { kind: r.direction, ref: r.id, listPath: `/api/files/letter/${r.id}`, enabled: true, onChange: () => load() });
   $("#dBody").onclick = async (ev) => {
     const b = ev.target.closest("button[data-act]");
     if (!b) return;

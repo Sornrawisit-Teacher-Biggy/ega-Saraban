@@ -14,6 +14,7 @@ import { DIVISIONS, OTHER_CODES, SLA_LEVELS, SOPS } from "./sop.ts";
 import { activeKb, createRequest, logEvent, prepareRequest, REQUEST_SELECT, routeOf, screen } from "./requests.ts";
 import { handleExchange } from "./interop.ts";
 import { CONTACT_CHANNELS, handleContacts, recordUsage } from "./contacts.ts";
+import { googleEnabled, handleGoogle, syncToSheets, MAX_FILE_BYTES, MAX_FILES_PER_REQUEST } from "./google.ts";
 
 export interface Env {
   DB: D1Database;
@@ -23,6 +24,8 @@ export interface Env {
   ANTHROPIC_BASE_URL?: string; // ไม่บังคับ เช่น Cloudflare AI Gateway
   ADMIN_PASSWORD?: string; // secret: รหัสผ่านบัญชี "admin" (เจ้าหน้าที่สำนักงาน) สร้างอัตโนมัติครั้งแรก
   SCHOOL_NAME?: string;
+  GSYNC_URL?: string; // secret: URL ของ Google Apps Script Web App (apps-script/Code.gs)
+  GSYNC_SECRET?: string; // secret: รหัสลับร่วมกับ Apps Script (Script properties: SHARED_SECRET)
 }
 
 async function requireRequester(req: Request, db: D1Database) {
@@ -87,6 +90,12 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   }
 
   // ---------- สาธารณะ ----------
+  // ---------- Google Sheets / Drive ----------
+  if (p.startsWith("/api/google/") || p.startsWith("/api/files/")) {
+    const r = await handleGoogle(req, env, p);
+    if (r) return r;
+  }
+
   if (p === "/api/meta" && method === "GET") {
     const [{ results: departments }, settings, staffCount] = await Promise.all([
       db.prepare("SELECT id, name, is_home FROM departments WHERE active=1 ORDER BY sort_order, id").all(),
@@ -108,6 +117,9 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       min_lead_hours: Number(settings.min_lead_hours ?? 24),
       setup_needed: (staffCount?.n ?? 0) === 0 && !(await ensureBootstrap(db, env)),
       ai_enabled: Boolean(env.ANTHROPIC_API_KEY),
+      files_enabled: googleEnabled(env),
+      max_file_mb: MAX_FILE_BYTES / 1024 / 1024,
+      max_files: MAX_FILES_PER_REQUEST,
     });
   }
 
@@ -470,6 +482,13 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       if (lines.some((l) => !/^[1-5]\s*=\s*\S/.test(l))) throw new HttpError(400, "ผู้รับผิดชอบรายฝ่ายต้องอยู่ในรูปแบบ เลขฝ่าย=ชื่อ เช่น 1=นางสาว ก");
       stmts.push(upsert("division_owners", lines.join("\n")));
     }
+    // ลิงก์ Google Sheets / Drive / Bigdata (ใช้แสดงผลและอ้างอิง ปลายทางจริงกำหนดใน Apps Script)
+    for (const k of ["google_sheet_url", "google_folder_url", "bigdata_url"]) {
+      if (typeof b[k] !== "string") continue;
+      const v = str(b[k], 500);
+      if (v && !/^https:\/\/(drive|docs)\.google\.com\//.test(v)) throw new HttpError(400, "ลิงก์ต้องเป็นลิงก์ Google Drive หรือ Google Sheets");
+      stmts.push(upsert(k, v));
+    }
     if (stmts.length) await db.batch(stmts);
     const { exchange_key_hash, ...rest } = await getSettings(db);
     return json({ ...rest, exchange_key_set: Boolean(exchange_key_hash) });
@@ -509,5 +528,13 @@ export default {
       console.error(e);
       return json({ error: "ระบบขัดข้อง กรุณาดำเนินการใหม่อีกครั้ง" }, 500);
     }
+  },
+  // ซิงก์ข้อมูลไป Google Sheets ทุก 10 นาที (wrangler.jsonc › triggers.crons)
+  async scheduled(_ev: ScheduledController, env: Env, ctx: ExecutionContext) {
+    if (!googleEnabled(env)) return;
+    ctx.waitUntil((async () => {
+      await ensureSchema(env.DB);
+      await syncToSheets(env.DB, env, "cron");
+    })().catch((e) => console.error("gsync", e)));
   },
 } satisfies ExportedHandler<Env>;

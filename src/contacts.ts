@@ -18,7 +18,7 @@ const CONTACT_KEYS = CONTACT_CHANNELS.map((c) => c.key) as string[];
 export const USAGE_EVENTS = new Set([
   "page_view", "form_open", "form_step", "form_submit", "form_error", "form_abandon", "register_done", "why_open",
   "precheck_click", "ai_prompt_open", "ai_prompt_copy", "ai_open_chatgpt", "ai_open_gemini", "ai_open_claude",
-  "track_open", "share_copy", "paste_parse", "import_done", "export_csv", "contact_log", "print",
+  "track_open", "share_copy", "paste_parse", "import_done", "export_csv", "contact_log", "print", "file_upload",
 ]);
 
 export async function recordUsage(db: D1Database, b: Record<string, unknown>) {

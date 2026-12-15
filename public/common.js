@@ -262,3 +262,90 @@ export function labelTable(table) {
 }
 
 export const REQ_CHANNEL = { web: "🌐 ยื่นผ่านระบบ", verbal: "🗣️ สั่งด้วยวาจา", phone: "📞 โทรศัพท์", line: "💬 LINE", walk_in: "🚶 มาติดต่อ" };
+
+// ───── ไฟล์แนบ (Google Drive ผ่าน Apps Script ด้วยใบอนุญาตที่ระบบลงนาม) ─────
+export const FILE_ACCEPT = "image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx";
+const EXT_MIME = {
+  pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif", gif: "image/gif",
+  doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+};
+export const mimeOf = (f) => f.type || EXT_MIME[(f.name.split(".").pop() || "").toLowerCase()] || "";
+export const fmtSize = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+/** ย่อรูปถ่ายจากมือถือ (ด้านยาวไม่เกิน 2000 px) เพื่ออัปโหลดเร็วขึ้น */
+async function shrinkImage(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || file.size < 1.5 * 1048576 || !window.createImageBitmap) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+    if (blob && blob.size < file.size) return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+  } catch { /* ใช้ไฟล์เดิม */ }
+  return file;
+}
+const toBase64 = (blob) => new Promise((ok, fail) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(",")[1] || "");
+  r.onerror = () => fail(new Error("อ่านไฟล์ไม่สำเร็จ"));
+  r.readAsDataURL(blob);
+});
+
+/** อัปโหลด 1 ไฟล์: ขอใบอนุญาต → ส่งตรงไป Google → ยืนยันกับระบบ  kind: request | in | out */
+export async function uploadFile(kind, ref, file) {
+  const f = await shrinkImage(file);
+  const mime = mimeOf(f);
+  const { url, ticket } = await api("/api/files/ticket", { method: "POST", body: { kind, ref, size: f.size, mime, name: f.name } });
+  let g;
+  try {
+    // ส่งเป็น text/plain เพื่อไม่ต้องผ่าน CORS preflight (Apps Script ไม่รองรับ OPTIONS)
+    const res = await fetch(url, { method: "POST", body: JSON.stringify({ action: "upload_ticket", ticket, name: f.name, mime, base64: await toBase64(f) }) });
+    g = await res.json();
+  } catch {
+    throw new Error("ส่งไฟล์ไป Google Drive ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ตแล้วลองใหม่");
+  }
+  if (!g.ok) throw new Error(g.error || "อัปโหลดไม่สำเร็จ");
+  return api("/api/files/confirm", { method: "POST", body: { ticket, id: g.id, url: g.url, size: g.size, receipt: g.receipt, name: f.name, mime } });
+}
+
+/** ตรวจไฟล์ก่อนอัปโหลด คืนข้อความผิดพลาด หรือ "" */
+export function checkFile(f, maxMb = 10) {
+  if (!mimeOf(f) || !/^(image\/|application\/(pdf|msword|vnd\.))/.test(mimeOf(f))) return `${f.name}: รองรับเฉพาะรูปภาพ PDF และไฟล์ Word / Excel / PowerPoint`;
+  if (f.size > maxMb * 1048576 && !/^image\/(jpeg|png|webp)$/.test(f.type)) return `${f.name}: ขนาดเกิน ${maxMb} MB`;
+  return "";
+}
+
+const fileIcon = (m = "") => (m.startsWith("image/") ? "🖼️" : m.includes("pdf") ? "📄" : m.includes("sheet") || m.includes("excel") ? "📊" : m.includes("presentation") ? "📽️" : "📝");
+
+/**
+ * แผงไฟล์แนบ: แสดงรายการ และ (ถ้าอนุญาต) เพิ่มไฟล์
+ * el: กล่องที่จะวาด, listPath: /api/files/request/12 หรือ /api/files/letter/5
+ */
+export async function attachPanel(el, { kind, ref, listPath, canAdd = true, enabled = true, onChange } = {}) {
+  const draw = async () => {
+    let rows = [];
+    try { rows = await api(listPath); } catch (e) { el.innerHTML = `<div class="small error">${esc(e.message)}</div>`; return; }
+    el.innerHTML = `<div class="att-list">${rows.length ? rows.map((f) => `<a class="att" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${fileIcon(f.mime)} ${esc(f.name)} <span class="muted">${f.size ? fmtSize(f.size) : ""}</span></a>`).join("") : `<span class="small muted">ยังไม่มีไฟล์แนบ</span>`}</div>
+      ${canAdd && enabled ? `<label class="att-add"><input type="file" multiple accept="${FILE_ACCEPT}" class="vh">📎 แนบไฟล์/รูปภาพ</label><div class="small muted att-status"></div>` : ""}
+      ${canAdd && !enabled ? `<div class="small muted">ระบบจัดเก็บไฟล์ยังไม่เปิดใช้งาน กรุณาแนบเป็นลิงก์ Google Drive</div>` : ""}`;
+    const input = el.querySelector("input[type=file]");
+    if (!input) return;
+    input.onchange = async () => {
+      const st = el.querySelector(".att-status");
+      for (const f of [...input.files]) {
+        const bad = checkFile(f);
+        if (bad) { st.textContent = bad; continue; }
+        st.textContent = `กำลังอัปโหลด ${f.name} …`;
+        try { await uploadFile(kind, ref, f); track("file_upload", kind); } catch (e) { st.textContent = e.message; return; }
+      }
+      await draw();
+      toast("แนบไฟล์เรียบร้อยแล้ว");
+      onChange?.();
+    };
+  };
+  await draw();
+}

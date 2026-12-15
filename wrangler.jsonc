@@ -14,9 +14,12 @@
       "migrations_dir": "migrations"
     }
   ],
+  // ซิงก์ข้อมูลไป Google Sheets ทุก 10 นาที (ทำงานเมื่อตั้ง secret GSYNC_URL และ GSYNC_SECRET แล้ว)
+  "triggers": { "crons": ["*/10 * * * *"] },
   "vars": {
     "CLAUDE_MODEL": "claude-opus-5-5",
     "SCHOOL_NAME": "โรงเรียนประสาทวิทยาคาร"
   }
   // ANTHROPIC_API_KEY ตั้งเป็น secret:  npx wrangler secret put ANTHROPIC_API_KEY
+  // GSYNC_URL / GSYNC_SECRET ตั้งเป็น secret: การเชื่อม Google Sheets และ Drive (ดู docs/GOOGLE.md)
 }

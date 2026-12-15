@@ -57,7 +57,7 @@
 </dialog>
 
 <script type="module">
-import { $, $$, api, esc, fmtDT, fmtLead, fmtMin, header, relTag, priTag, statusTag, REL, PRI, SLA, REQ_CHANNEL, labelTable } from "/common.js";
+import { $, $$, api, esc, fmtDT, fmtLead, fmtMin, header, relTag, priTag, statusTag, REL, PRI, SLA, REQ_CHANNEL, labelTable, attachPanel } from "/common.js";
 import { openPromptHelper } from "/prompts.js";
 header("staff");
 let me, tab = "open", meta;
@@ -128,6 +128,7 @@ async function openDetail(id) {
       <dt>กำหนดรับงาน</dt><dd>${fmtDT(r.due_at)} <span class="muted">(ยื่นล่วงหน้า ${fmtLead(r.lead_hours)})</span> ${r.is_rush ? "⚠️ ยื่นกระชั้นชิด" : ""}</dd>
       <dt>คลังเอกสาร</dt><dd><a href="/archive.html?q=${encodeURIComponent(r.title)}" target="_blank">🔎 สืบค้นหนังสือหรือตัวอย่างที่เกี่ยวข้อง</a></dd>
       ${r.doc_link ? `<dt>เอกสารประกอบ</dt><dd><a href="${esc(r.doc_link)}" target="_blank" rel="noopener noreferrer">เปิดเอกสาร</a></dd>` : ""}
+      <dt>ไฟล์แนบ</dt><dd id="reqFiles" class="small muted">กำลังโหลด…</dd>
     </dl>
     <div class="ai-box">
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${relTag(r.ai_relevance)} ${priTag(r.ai_priority)}
@@ -167,6 +168,7 @@ async function openDetail(id) {
     <h3 style="margin-top:14px">ประวัติการดำเนินการ</h3>
     <ul class="timeline">${r.events.map((e) => `<li>${fmtDT(e.at)} — ${esc(e.actor)}: ${esc(e.action)} ${e.note ? `(${esc(e.note)})` : ""}</li>`).join("")}</ul>`;
   const PROMPT_OF = { official_letter: "letter_out", order_announce: "order", meeting: "minutes", pr: "pr", saraban_inout: "memo" };
+  attachPanel($("#reqFiles"), { kind: "request", ref: r.id, listPath: `/api/files/request/${r.id}`, canAdd: !["done", "cancelled", "rejected"].includes(r.status), enabled: meta.files_enabled });
   $("#aiDraft").onclick = () => openPromptHelper({ subject: r.title, info: r.detail ?? "", key: PROMPT_OF[r.task_type] ?? "route" });
   $("#dBody").onclick = async (e) => {
     const a = e.target.dataset.a;

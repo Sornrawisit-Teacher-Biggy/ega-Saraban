@@ -66,6 +66,11 @@
       <textarea name="detail" maxlength="3000" placeholder="วัตถุประสงค์ ผู้รับ จำนวน รูปแบบที่ต้องการ"></textarea>
       <label>ลิงก์ต้นฉบับ/เอกสารประกอบ <span class="hint">(Google Drive)</span></label>
       <input name="doc_link" type="url" inputmode="url" placeholder="https://">
+      <div id="fileBox" class="hidden">
+        <label>แนบไฟล์หรือรูปภาพ <span class="hint">(ไม่เกิน <span id="maxFiles">5</span> ไฟล์ ไฟล์ละไม่เกิน 10 MB · จัดเก็บใน Google Drive ของโรงเรียน)</span></label>
+        <label class="att-add"><input type="file" id="fileInput" multiple class="vh">📎 เลือกไฟล์ / ถ่ายรูป</label>
+        <div id="fileList" class="att-list"></div>
+      </div>
       <details style="margin-top:10px"><summary class="small">ระบุเพิ่มเติม (ไม่บังคับ): งานของกลุ่มงานอื่น / จำนวน</summary>
         <label>งานนี้เป็นภารกิจของกลุ่มงาน</label><select name="for_department_id" class="deptSelect"></select>
         <div class="row">
@@ -112,7 +117,7 @@
 </dialog>
 
 <script type="module">
-import { $, $$, api, esc, fmtDT, fmtLead, header, relTag, priTag, statusTag, fmtMin, track, toast, confirmBox, alertBox, copyText, labelTable, SLA } from "/common.js";
+import { $, $$, api, esc, fmtDT, fmtLead, header, relTag, priTag, statusTag, fmtMin, track, toast, confirmBox, alertBox, copyText, labelTable, modal, SLA, FILE_ACCEPT, checkFile, fmtSize, uploadFile, attachPanel } from "/common.js";
 import { openPromptHelper } from "/prompts.js";
 import { openWhy } from "/why.js";
 header("request");
@@ -131,7 +136,7 @@ const PROMPT_OF = { official_letter: "letter_out", order_announce: "order", meet
 const SPEED_CLS = { most_urgent: "sp-3", very_urgent: "sp-2", urgent: "sp-1" };
 
 let meta, me = null;
-const W = { steps: [], i: 0, openedAt: 0, submitted: false };
+const W = { steps: [], i: 0, openedAt: 0, submitted: false, files: [] };
 const dlg = $("#wiz"), form = $("#wf");
 const val = (n) => (form.elements[n]?.value ?? "").trim();
 
@@ -223,6 +228,7 @@ function renderReview() {
     ["ชั้นความเร็ว", sp?.label + (val("ref_doc_no") && val("speed_class") === "most_urgent" ? ` · อ้างอิง ${val("ref_doc_no")}` : "")],
     ["ต้องการรับงาน", fmtDT(new Date(Date.parse(val("due_at") + ":00+07:00")).toISOString())],
   ];
+  if (W.files.length) rows.push(["ไฟล์แนบ", W.files.map((f) => f.name).join(", ")]);
   $("#review").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
   $("#precheckOut").innerHTML = "";
 }
@@ -257,6 +263,7 @@ async function next() {
       localStorage.removeItem(DRAFT);
       renderResult(r);
       W.steps.push(5);
+      if (W.files.length) uploadAfterSubmit(r);
       loadMine();
       loadStats();
     }
@@ -284,6 +291,7 @@ function renderResult(r) {
     ${r.needs_head_approval
       ? `<div class="notice warn">เนื่องจากคำขอนี้${reasons.join(" และ")} จึงจะเสนอหัวหน้ากลุ่มบริหารทั่วไปพิจารณาก่อน</div>`
       : `<div class="notice">บรรจุเข้าลำดับงานแล้ว เจ้าหน้าที่จะดำเนินการตามความเร่งด่วนและกำหนดเวลา</div>`}
+    <div id="upStatus"></div>
     ${routeHtml(r.route, r.ai_suggested_owner)}
     <div class="ai-box"><div style="display:flex;gap:6px;flex-wrap:wrap">${relTag(r.ai_relevance)} ${priTag(r.ai_priority)}
       <span class="tag">⏱ ประมาณ ${fmtMin(r.ai_est_minutes)}</span>${r.ai_sla_level ? `<span class="tag">${esc(SLA[r.ai_sla_level] ?? r.ai_sla_level)}</span>` : ""}</div>
@@ -297,8 +305,52 @@ function renderResult(r) {
   $("#btnDraftAi").onclick = () => openPromptHelper({ subject: r.title, info: r.detail ?? "", key: PROMPT_OF[r.task_type] ?? "route" });
 }
 
+// ───── ไฟล์แนบในแบบคำขอ (อัปโหลดหลังได้เลขที่คำขอ) ─────
+function drawFiles() {
+  $("#fileList").innerHTML = W.files.map((f, i) => `<span class="att">${esc(f.name)} <span class="muted">${fmtSize(f.size)}</span>
+    <button type="button" class="att-x" data-rm="${i}" aria-label="นำออก">✕</button></span>`).join("");
+}
+$("#fileInput").accept = FILE_ACCEPT;
+$("#fileInput").addEventListener("change", (e) => {
+  const errs = [];
+  for (const f of [...e.target.files]) {
+    const bad = checkFile(f, meta.max_file_mb);
+    if (bad) errs.push(bad);
+    else if (W.files.length >= meta.max_files) errs.push(`แนบได้ไม่เกิน ${meta.max_files} ไฟล์`);
+    else W.files.push(f);
+  }
+  e.target.value = "";
+  drawFiles();
+  $("#wizErr").textContent = [...new Set(errs)].join(" · ");
+});
+$("#fileList").addEventListener("click", (e) => {
+  const i = e.target.dataset.rm;
+  if (i !== undefined) { W.files.splice(Number(i), 1); drawFiles(); }
+});
+async function uploadAfterSubmit(r) {
+  const box = $("#upStatus");
+  const lines = W.files.map((f) => ({ name: f.name, state: "⏳ รอส่ง" }));
+  const paint = () => { box.innerHTML = `<div class="notice small"><b>ไฟล์แนบ</b>${lines.map((l) => `<div>${l.state} ${esc(l.name)}</div>`).join("")}</div>`; };
+  paint();
+  const btn = $("#wizNext");
+  btn.disabled = true;
+  let fail = 0;
+  for (const [i, f] of W.files.entries()) {
+    lines[i].state = "⬆️ กำลังส่ง"; paint();
+    try { await uploadFile("request", r.id, f); lines[i].state = "✅"; track("file_upload", "request"); }
+    catch (e) { lines[i].state = `⚠️ ${esc(e.message)} —`; fail++; }
+    paint();
+  }
+  if (fail) box.insertAdjacentHTML("beforeend", `<div class="small muted">แนบไฟล์ที่ไม่สำเร็จได้อีกครั้งจากปุ่ม 📎 ในรายการ "คำขอของฉัน"</div>`);
+  W.files = [];
+  btn.disabled = false;
+}
+
 function openWizard() {
   form.reset();
+  W.files = []; drawFiles();
+  $("#fileBox").classList.toggle("hidden", !meta.files_enabled);
+  $("#maxFiles").textContent = meta.max_files ?? 5;
   $("#resultStep").innerHTML = "";
   setTask(""); setSpeed("normal"); $("#dueAt").value = "";
   W.steps = me ? [1, 2, 3, 4] : [0, 1, 2, 3, 4];
@@ -334,7 +386,8 @@ async function loadMine() {
     <td class="small">${fmtDT(r.due_at)}</td>
     <td>${relTag(r.ai_relevance)}</td><td>${statusTag(r.status)}</td>
     <td class="small">${esc(r.decision_note || "")}</td>
-    <td>${r.status === "pending" ? `<button class="danger small" data-cancel="${r.id}">ยกเลิกคำขอ</button>` : ""}</td></tr>`).join("");
+    <td><button class="small" data-files="${r.id}" data-code="${esc(r.code)}" data-open="${["pending", "accepted", "in_progress"].includes(r.status) ? 1 : ""}">📎 ไฟล์</button>
+      ${r.status === "pending" ? `<button class="danger small" data-cancel="${r.id}">ยกเลิกคำขอ</button>` : ""}</td></tr>`).join("");
   labelTable($("#mineTable"));
 }
 async function loadStats() {
@@ -379,6 +432,11 @@ $("#btnPrecheck").addEventListener("click", async () => {
   } catch (e) { out.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
 });
 $("#mineBody").addEventListener("click", async (e) => {
+  const fb = e.target.closest("[data-files]");
+  if (fb) {
+    return modal({ title: `ไฟล์แนบ คำขอ ${fb.dataset.code}`, html: `<div id="mineFiles">กำลังโหลด…</div>`,
+      onOpen: (d) => attachPanel(d.querySelector("#mineFiles"), { kind: "request", ref: Number(fb.dataset.files), listPath: `/api/files/request/${fb.dataset.files}`, canAdd: Boolean(fb.dataset.open), enabled: meta.files_enabled }) });
+  }
   const id = e.target.dataset.cancel;
   if (!id || !(await confirmBox("ท่านประสงค์จะยกเลิกคำขอนี้ใช่หรือไม่", { ok: "ยกเลิกคำขอ", danger: true }))) return;
   try { await api(`/api/my-requests/${id}/cancel`, { method: "POST" }); toast("ยกเลิกคำขอแล้ว"); await loadMine(); } catch (err) { alertBox(err.message); }
