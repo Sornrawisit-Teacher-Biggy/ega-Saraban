@@ -40,6 +40,8 @@ async function log(db: D1Database, id: number, actor: string, action: string, no
   await db.prepare("INSERT INTO letter_events (letter_id, actor, action, note) VALUES (?,?,?,?)").bind(id, actor, action, note ?? null).run();
 }
 
+export { present as presentLetter, SELECT as LETTER_SELECT };
+
 export async function handleLetters(req: Request, db: D1Database, url: URL, p: string): Promise<Response | null> {
   const method = req.method;
 
@@ -106,82 +108,8 @@ export async function handleLetters(req: Request, db: D1Database, url: URL, p: s
   // ---------- ลงทะเบียนรับ / ออกเลขส่ง ----------
   if (p === "/api/letters" && method === "POST") {
     const u = await requireStaff(req, db);
-    const b = await body(req);
-    const direction = b.direction === "out" ? "out" : "in";
-    const settings = await getSettings(db);
-    const secrecy = (SECRECY.some((s) => s.key === b.secrecy) ? b.secrecy : "normal") as Secrecy;
-    const speed = (SPEED_CLASSES.some((s) => s.key === b.speed_class) ? b.speed_class : "normal") as SpeedClass;
-    const channel = CHANNELS.some((c) => c.key === b.channel) ? String(b.channel) : "paper";
-    let subject = str(b.subject, 300);
-    let fileUrl = str(b.file_url, 500);
-    if (secrecy === "top_secret") { subject = TOP_SECRET_SUBJECT; fileUrl = ""; }
-    else if (!subject) throw new HttpError(400, "กรุณากรอกเรื่อง");
-    if (fileUrl && !/^https:\/\//.test(fileUrl)) throw new HttpError(400, "ลิงก์ไฟล์ต้องขึ้นต้นด้วย https://");
-    if (fileUrl && secrecy !== "normal") throw new HttpError(400, "หนังสือที่มีชั้นความลับ ห้ามแนบไฟล์ผ่านช่องทางทั่วไป ให้จัดเก็บในแฟ้มปกปิดจำกัดสิทธิ์");
-
-    const now = nowIso();
-    // วันเวลาที่หนังสือเข้า: ใช้เวลาปัจจุบัน หรือย้อนหลังได้ไม่เกิน 7 วัน (กรณีบันทึกเข้าระบบหลังระบบขัดข้อง)
-    let receivedAt = now;
-    if (b.received_at) {
-      const iso = bkkLocalToIso(str(b.received_at, 20));
-      if (!iso) throw new HttpError(400, "วันเวลาที่รับไม่ถูกต้อง");
-      if (Date.parse(iso) > Date.now() + 5 * 60_000) throw new HttpError(400, "วันเวลาที่รับต้องไม่เกินเวลาปัจจุบัน");
-      if (Date.now() - Date.parse(iso) > 7 * 86400_000) throw new HttpError(400, "บันทึกย้อนหลังได้ไม่เกิน 7 วัน");
-      receivedAt = iso;
-    }
-    const docNo = str(b.doc_no, 80);
-    const docDate = /^\d{4}-\d{2}-\d{2}$/.test(str(b.doc_date, 10)) ? str(b.doc_date, 10) : null;
-    const docNoNorm = docNo ? normalizeDocNo(docNo) : null;
-
-    if (direction === "in") {
-      if (!str(b.from_org, 200)) throw new HttpError(400, "กรุณาระบุหน่วยงานผู้ส่ง (จาก)");
-      // หนังสือซ้ำ: เชื่อมเลขรับเดิม ไม่ลงทะเบียนใหม่
-      if (docNoNorm && docDate) {
-        const dup = await db.prepare("SELECT id, year_be, reg_no FROM letters WHERE direction='in' AND doc_no_norm=? AND doc_date=? AND status<>'cancelled'")
-          .bind(docNoNorm, docDate).first<{ id: number; year_be: number; reg_no: number }>();
-        if (dup) {
-          await log(db, dup.id, u.display_name, "duplicate_received", `ได้รับซ้ำทางช่องทาง ${CHANNELS.find((c) => c.key === channel)?.label}`);
-          const row = await db.prepare(`${SELECT} WHERE l.id=?`).bind(dup.id).first<Record<string, unknown>>();
-          return json({ duplicate: true, letter: present(row!, u) });
-        }
-      }
-    } else if (!str(b.to_org, 200)) throw new HttpError(400, "กรุณาระบุหน่วยงานผู้รับ (ถึง)");
-
-    const sla = direction === "in" ? letterSla(receivedAt, speed, holidaysOf(settings)) : null;
-    const yearBe = Number(new Date(Date.parse(receivedAt) + 7 * 3600_000).toISOString().slice(0, 4)) + 543;
-    const deadline = b.external_deadline ? bkkLocalToIso(str(b.external_deadline, 20)) : null;
-    const retention = RETENTION_OPTIONS.includes(Number(b.retention_years)) ? Number(b.retention_years) : 10;
-    const replaces = int(b.replaces_id);
-
-    let id = 0;
-    for (let attempt = 0; attempt < 3 && !id; attempt++) {
-      try {
-        const r = await db.prepare(`INSERT INTO letters (direction, year_be, reg_no, registered_at, received_at, channel, doc_no, doc_no_norm, doc_date,
-            from_org, to_org, subject, speed_class, secrecy, external_deadline, owner_department_id, owner_person, signer,
-            sla_clock_start, ack_due_at, forward_due_at, status, replaces_id, request_id, file_url, retention_years, note, created_by, updated_at)
-          SELECT ?1, ?2, COALESCE(MAX(reg_no),0)+1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?3
-          FROM letters WHERE direction=?1 AND year_be=?2 RETURNING id`)
-          .bind(direction, yearBe, now, receivedAt, channel, docNo || null, docNoNorm, docDate,
-            str(b.from_org, 200) || null, str(b.to_org, 200) || null, subject, speed, secrecy, deadline,
-            int(b.owner_department_id), str(b.owner_person, 120) || null, str(b.signer, 120) || null,
-            sla?.clockStart ?? null, sla?.ackDue ?? null, sla?.forwardDue ?? null,
-            "registered", replaces, int(b.request_id), fileUrl || null, retention, str(b.note, 1000) || null, u.id)
-          .first<{ id: number }>();
-        id = r?.id ?? 0;
-      } catch (e) {
-        if (!String(e).includes("UNIQUE")) throw e;
-      }
-    }
-    if (!id) throw new HttpError(409, "ออกเลขทะเบียนไม่สำเร็จ กรุณาลองใหม่");
-    if (direction === "out" && settings.doc_prefix && !docNo) {
-      const row = await db.prepare("SELECT reg_no FROM letters WHERE id=?").bind(id).first<{ reg_no: number }>();
-      const no = `${settings.doc_prefix}${row!.reg_no}`;
-      await db.prepare("UPDATE letters SET doc_no=?, doc_no_norm=? WHERE id=?").bind(no, normalizeDocNo(no), id).run();
-    }
-    if (replaces) await log(db, replaces, u.display_name, "replaced_by", `ลงทะเบียนฉบับแก้ไขแทน (id ${id})`);
-    await log(db, id, u.display_name, direction === "in" ? "registered" : "numbered", sla?.afterHours ? "หนังสือเข้านอกเวลาราชการ: ยืนยันรับไม่เกิน 10.00 น. วันทำการถัดไป" : null);
-    const row = await db.prepare(`${SELECT} WHERE l.id=?`).bind(id).first<Record<string, unknown>>();
-    return json({ duplicate: false, letter: present(row!, u, true) }, 201);
+    const r = await registerLetter(db, u, await body(req));
+    return json(r, r.duplicate ? 200 : 201);
   }
 
   const m = /^\/api\/letters\/(\d+)(\/action)?$/.exec(p);
@@ -252,4 +180,88 @@ export async function handleLetters(req: Request, db: D1Database, url: URL, p: s
     return json(present(row!, u, true));
   }
   return null;
+}
+
+/** ลงทะเบียนรับ/ออกเลขส่ง 1 ฉบับ (ใช้ทั้งหน้าทะเบียนและการนำเข้าจากระบบอื่น) */
+export async function registerLetter(db: D1Database, u: StaffUser, b: Record<string, unknown>, externalRef: string | null = null, maxBackfillDays = 7): Promise<{ duplicate: boolean; letter: Record<string, unknown> }> {
+  const direction = b.direction === "out" ? "out" : "in";
+  const settings = await getSettings(db);
+  const secrecy = (SECRECY.some((s) => s.key === b.secrecy) ? b.secrecy : "normal") as Secrecy;
+  const speed = (SPEED_CLASSES.some((s) => s.key === b.speed_class) ? b.speed_class : "normal") as SpeedClass;
+  const channel = CHANNELS.some((c) => c.key === b.channel) ? String(b.channel) : "paper";
+  let subject = str(b.subject, 300);
+  let fileUrl = str(b.file_url, 500);
+  if (secrecy === "top_secret") { subject = TOP_SECRET_SUBJECT; fileUrl = ""; }
+  else if (!subject) throw new HttpError(400, "กรุณากรอกเรื่อง");
+  if (fileUrl && !/^https:\/\//.test(fileUrl)) throw new HttpError(400, "ลิงก์ไฟล์ต้องขึ้นต้นด้วย https://");
+  if (fileUrl && secrecy !== "normal") throw new HttpError(400, "หนังสือที่มีชั้นความลับ ห้ามแนบไฟล์ผ่านช่องทางทั่วไป ให้จัดเก็บในแฟ้มปกปิดจำกัดสิทธิ์");
+
+  const now = nowIso();
+  // วันเวลาที่หนังสือเข้า: ใช้เวลาปัจจุบัน หรือย้อนหลังได้ไม่เกิน 7 วัน (กรณีบันทึกเข้าระบบหลังระบบขัดข้อง)
+  let receivedAt = now;
+  if (b.received_at) {
+    const iso = bkkLocalToIso(str(b.received_at, 20));
+    if (!iso) throw new HttpError(400, "วันเวลาที่รับไม่ถูกต้อง");
+    if (Date.parse(iso) > Date.now() + 5 * 60_000) throw new HttpError(400, "วันเวลาที่รับต้องไม่เกินเวลาปัจจุบัน");
+    if (Date.now() - Date.parse(iso) > maxBackfillDays * 86400_000) throw new HttpError(400, `บันทึกย้อนหลังได้ไม่เกิน ${maxBackfillDays} วัน`);
+    receivedAt = iso;
+  }
+  const docNo = str(b.doc_no, 80);
+  const docDate = /^\d{4}-\d{2}-\d{2}$/.test(str(b.doc_date, 10)) ? str(b.doc_date, 10) : null;
+  const docNoNorm = docNo ? normalizeDocNo(docNo) : null;
+
+  if (direction === "in") {
+    if (speed === "most_urgent" && !docNo) throw new HttpError(400, "หนังสือชั้นความเร็ว \"ด่วนที่สุด\" ต้องระบุเลขที่หนังสือ (ที่ ...) เพื่อใช้อ้างอิง");
+    if (!str(b.from_org, 200)) throw new HttpError(400, "กรุณาระบุหน่วยงานผู้ส่ง (จาก)");
+    // หนังสือซ้ำ: เชื่อมเลขรับเดิม ไม่ลงทะเบียนใหม่
+    if (docNoNorm && docDate) {
+      const dup = await db.prepare("SELECT id, year_be, reg_no FROM letters WHERE direction='in' AND doc_no_norm=? AND doc_date=? AND status<>'cancelled'")
+        .bind(docNoNorm, docDate).first<{ id: number; year_be: number; reg_no: number }>();
+      if (dup) {
+        await log(db, dup.id, u.display_name, "duplicate_received", `ได้รับซ้ำทางช่องทาง ${CHANNELS.find((c) => c.key === channel)?.label}`);
+        const row = await db.prepare(`${SELECT} WHERE l.id=?`).bind(dup.id).first<Record<string, unknown>>();
+        return { duplicate: true, letter: present(row!, u) };
+      }
+    }
+  } else if (!str(b.to_org, 200)) throw new HttpError(400, "กรุณาระบุหน่วยงานผู้รับ (ถึง)");
+
+  if (externalRef) {
+    const ext = await db.prepare(`${SELECT} WHERE l.external_ref=?`).bind(externalRef).first<Record<string, unknown>>();
+    if (ext) return { duplicate: true, letter: present(ext, u) };
+  }
+  const sla = direction === "in" ? letterSla(receivedAt, speed, holidaysOf(settings)) : null;
+  const yearBe = Number(new Date(Date.parse(receivedAt) + 7 * 3600_000).toISOString().slice(0, 4)) + 543;
+  const deadline = b.external_deadline ? bkkLocalToIso(str(b.external_deadline, 20)) : null;
+  const retention = RETENTION_OPTIONS.includes(Number(b.retention_years)) ? Number(b.retention_years) : 10;
+  const replaces = int(b.replaces_id);
+
+  let id = 0;
+  for (let attempt = 0; attempt < 3 && !id; attempt++) {
+    try {
+      const r = await db.prepare(`INSERT INTO letters (direction, year_be, reg_no, registered_at, received_at, channel, doc_no, doc_no_norm, doc_date,
+          from_org, to_org, subject, speed_class, secrecy, external_deadline, owner_department_id, owner_person, signer,
+          sla_clock_start, ack_due_at, forward_due_at, status, replaces_id, request_id, file_url, retention_years, note, created_by, updated_at, external_ref)
+        SELECT ?1, ?2, COALESCE(MAX(reg_no),0)+1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?3, ?28
+        FROM letters WHERE direction=?1 AND year_be=?2 RETURNING id`)
+        .bind(direction, yearBe, now, receivedAt, channel, docNo || null, docNoNorm, docDate,
+          str(b.from_org, 200) || null, str(b.to_org, 200) || null, subject, speed, secrecy, deadline,
+          int(b.owner_department_id), str(b.owner_person, 120) || null, str(b.signer, 120) || null,
+          sla?.clockStart ?? null, sla?.ackDue ?? null, sla?.forwardDue ?? null,
+          "registered", replaces, int(b.request_id), fileUrl || null, retention, str(b.note, 1000) || null, u.id || null, externalRef)
+        .first<{ id: number }>();
+      id = r?.id ?? 0;
+    } catch (e) {
+      if (!String(e).includes("UNIQUE")) throw e;
+    }
+  }
+  if (!id) throw new HttpError(409, "ออกเลขทะเบียนไม่สำเร็จ กรุณาลองใหม่");
+  if (direction === "out" && settings.doc_prefix && !docNo) {
+    const row = await db.prepare("SELECT reg_no FROM letters WHERE id=?").bind(id).first<{ reg_no: number }>();
+    const no = `${settings.doc_prefix}${row!.reg_no}`;
+    await db.prepare("UPDATE letters SET doc_no=?, doc_no_norm=? WHERE id=?").bind(no, normalizeDocNo(no), id).run();
+  }
+  if (replaces) await log(db, replaces, u.display_name, "replaced_by", `ลงทะเบียนฉบับแก้ไขแทน (id ${id})`);
+  await log(db, id, u.display_name, direction === "in" ? "registered" : "numbered", externalRef ? `นำเข้าจาก ${externalRef}` : sla?.afterHours ? "หนังสือเข้านอกเวลาราชการ: ยืนยันรับไม่เกิน 10.00 น. วันทำการถัดไป" : null);
+const row = await db.prepare(`${SELECT} WHERE l.id=?`).bind(id).first<Record<string, unknown>>();
+  return { duplicate: false, letter: present(row!, u, true) };
 }

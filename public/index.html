@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>แบบคำขอรับบริการ — PWK e-Saraban ระบบสารบรรณอิเล็กทรอนิกส์</title>
 <meta name="theme-color" content="#F26522">
 <link rel="icon" href="/assets/logo-school.png">
@@ -10,214 +10,403 @@
 </head>
 <body>
 <main>
-  <div class="form-head">
-    <h1>แบบคำขอรับบริการงานสารบรรณและงานธุรการ</h1>
-    <div class="muted">กลุ่มงานบริหารทั่วไป <span id="schoolLine"></span></div>
-  </div>
-
-  <div class="notice">
-    <b>คำชี้แจง</b>
-    <ol class="small" style="margin:6px 0 0;padding-left:20px">
-      <li>การขอรับบริการจากเจ้าหน้าที่กลุ่มบริหารทั่วไป ให้ยื่นคำขอผ่านระบบนี้เท่านั้น</li>
-      <li>ให้ยื่นคำขอล่วงหน้าไม่น้อยกว่า <b id="minLead">24</b> ชั่วโมง (1 วันทำการ) ก่อนกำหนดวันที่ต้องการรับงาน</li>
-      <li>คำขอที่อยู่นอกขอบข่ายงานของกลุ่มบริหารทั่วไป หรือยื่นกระชั้นชิดโดยมิใช่งานในขอบข่าย จะเสนอหัวหน้ากลุ่มบริหารทั่วไปพิจารณาก่อนดำเนินการ</li>
-      <li>ผู้ยื่นคำขอสามารถติดตามผลการพิจารณาได้ที่ "ทะเบียนคำขอของข้าพเจ้า" ท้ายแบบนี้</li>
-    </ol>
-    <div class="small muted" style="margin-top:6px">ช่องที่มีเครื่องหมาย <span class="req">*</span> จำเป็นต้องกรอก</div>
-  </div>
-
-  <!-- ส่วนที่ 1 -->
-  <section class="card hidden" id="regCard">
-    <h2>ส่วนที่ 1 ข้อมูลผู้ยื่นคำขอ</h2>
-    <p class="small muted">ลงทะเบียนเพียงครั้งแรกครั้งเดียว ระบบจะจดจำข้อมูลไว้ในอุปกรณ์นี้</p>
-    <form id="regForm">
-      <div class="row">
-        <div><label>1.1 ชื่อ-นามสกุล <span class="req">*</span></label><input name="full_name" required minlength="3" autocomplete="name" placeholder="นาย/นาง/นางสาว ชื่อ นามสกุล"></div>
-        <div><label>1.2 ตำแหน่ง/วิทยฐานะ</label><input name="position" placeholder="เช่น ครู วิทยฐานะครูชำนาญการ, รองผู้อำนวยการสถานศึกษา"></div>
-      </div>
-      <div class="row">
-        <div><label>1.3 กลุ่มงานที่สังกัด <span class="req">*</span></label><select name="department_id" required class="deptSelect"></select></div>
-        <div><label>1.4 หมายเลขโทรศัพท์ที่ติดต่อได้</label><input name="phone" inputmode="tel" placeholder="0XX-XXX-XXXX"></div>
-      </div>
-      <div class="error" id="regErr"></div>
-      <div class="actions"><button class="primary">บันทึกข้อมูลผู้ยื่นคำขอ</button></div>
-    </form>
-  </section>
-
-  <!-- ส่วนที่ 2-3 -->
-  <section class="card hidden" id="reqCard">
-    <div class="row" style="align-items:center">
-      <h2 style="margin:0">ส่วนที่ 2 รายละเอียดคำขอ</h2>
-      <div class="small muted" style="text-align:right">ผู้ยื่นคำขอ: <b id="meName"></b> <a href="#" id="switchUser">(เปลี่ยนผู้ยื่นคำขอ)</a></div>
+  <section class="card">
+    <div class="form-head">
+      <h1>ขอรับบริการงานสารบรรณและงานธุรการ</h1>
+      <div class="muted">กลุ่มบริหารทั่วไป <span id="schoolLine"></span></div>
     </div>
-    <form id="reqForm">
-      <label>2.1 ประเภทงานที่ขอรับบริการ <span class="req">*</span></label>
-      <select name="task_type" id="taskType" required></select>
-
-      <label>2.2 เรื่อง <span class="req">*</span> <span class="hint">(ระบุชื่อเรื่องโดยย่อ)</span></label>
-      <input name="title" required maxlength="200" placeholder="เช่น ขอให้จัดทำหนังสือเชิญประชุมผู้ปกครองนักเรียน ภาคเรียนที่ 2/2569">
-
-      <label>2.3 รายละเอียดและวัตถุประสงค์</label>
-      <textarea name="detail" maxlength="3000" placeholder="ระบุรายละเอียดของงาน วัตถุประสงค์ในการนำไปใช้ และสิ่งที่ต้องการได้รับ"></textarea>
-
-      <div class="row">
-        <div><label>2.4 กลุ่มงานเจ้าของเรื่อง <span class="req">*</span> <span class="hint">(งานนี้เป็นภารกิจของกลุ่มงานใด)</span></label>
-          <select name="for_department_id" required class="deptSelect"></select></div>
-        <div><label>2.5 ผู้สั่งการ/ผู้มอบหมาย <span class="hint">(ถ้ามี)</span></label>
-          <input name="ordered_by" maxlength="120" placeholder="เช่น ผู้อำนวยการสถานศึกษา, รองผู้อำนวยการกลุ่มบริหารวิชาการ"></div>
-      </div>
-
-      <div class="row">
-        <div><label>2.6 ชั้นความเร็ว <span class="req">*</span> <span class="hint">(ตามระเบียบงานสารบรรณ)</span></label>
-          <select name="speed_class" id="speedClass" required></select></div>
-        <div><label>2.7 จำนวน</label><input name="quantity" type="number" min="0" max="100000"></div>
-        <div><label>หน่วยนับ</label>
-          <select name="quantity_unit"><option value="">— ไม่ระบุ —</option><option>ฉบับ</option><option>แผ่น</option><option>ชุด</option><option>เล่ม</option><option>รายการ</option></select></div>
-      </div>
-
-      <div class="row">
-        <div><label>2.8 วันและเวลาที่ยื่นคำขอ</label><input id="orderedAt" disabled></div>
-        <div><label>2.9 กำหนดวันและเวลาที่ต้องการรับงาน <span class="req">*</span></label><input name="due_at" id="dueAt" type="datetime-local" required></div>
-      </div>
-      <div id="leadInfo" class="small muted"></div>
-
-      <label>2.10 เอกสารต้นฉบับ/เอกสารประกอบ <span class="hint">(ลิงก์ Google Drive หรือแหล่งจัดเก็บอื่น)</span></label>
-      <input name="doc_link" type="url" placeholder="https://">
-
-      <h2 style="margin-top:22px">ส่วนที่ 3 คำรับรองของผู้ยื่นคำขอ</h2>
-      <label class="check"><input type="checkbox" name="certified" value="1" required>
-        ข้าพเจ้าขอรับรองว่าข้อมูลข้างต้นเป็นความจริงทุกประการ และคำขอนี้เป็นงานในหน้าที่ราชการ
-        ทั้งนี้ ข้าพเจ้ายอมรับผลการพิจารณาของกลุ่มบริหารทั่วไป</label>
-
-      <div class="error" id="reqErr"></div>
-      <div class="actions"><button class="primary" id="submitBtn">ยื่นคำขอ</button></div>
-    </form>
+    <div class="stat-strip" id="stats" aria-live="polite"></div>
+    <div class="home-actions">
+      <button class="act primary" id="btnNew"><span class="ic">📝</span><b>ยื่นคำขอใหม่</b><small>4 ขั้นตอน ประมาณ 1 นาที</small></button>
+      <button class="act" id="btnTrack"><span class="ic">🔎</span><b>ติดตามคำขอของฉัน</b><small>ดูสถานะ ผลการพิจารณา ยกเลิก</small></button>
+      <button class="act" id="btnAi"><span class="ic">🤖</span><b>ให้ AI ช่วยร่างงานเอง</b><small>ChatGPT · Gemini · Claude</small></button>
+      <button class="act" id="btnWhy"><span class="ic">❓</span><b>ทำไมต้องยื่นผ่านระบบ</b><small>สั่งด้วยวาจาได้ไหม</small></button>
+    </div>
+    <div class="notice small">
+      ยื่นล่วงหน้าไม่น้อยกว่า <b id="minLead">24</b> ชั่วโมง (1 วันทำการ) ·
+      งานชั้นความเร็ว <b>ด่วนที่สุด</b> ต้องระบุเลขที่หนังสือหรือคำสั่งที่อ้างอิง ·
+      งานนอกขอบข่ายหรือกระชั้นชิดจะเสนอหัวหน้ากลุ่มบริหารทั่วไปพิจารณาก่อน
+    </div>
+    <div class="small muted" id="meLine"></div>
   </section>
-
-  <section class="card hidden" id="resultCard"></section>
 
   <section class="card hidden" id="mineCard">
     <h2>ทะเบียนคำขอของข้าพเจ้า</h2>
-    <div style="overflow-x:auto"><table>
-      <thead><tr><th>เลขที่คำขอ</th><th>เรื่อง</th><th>กำหนดรับงาน</th><th>ผลการตรวจสอบเบื้องต้น</th><th>สถานะ</th><th>ผลการพิจารณา</th><th></th></tr></thead>
+    <div style="overflow-x:auto"><table class="rtable" id="mineTable">
+      <thead><tr><th>เลขที่คำขอ</th><th>เรื่อง</th><th>กำหนดรับงาน</th><th>ผลตรวจสอบเบื้องต้น</th><th>สถานะ</th><th>ผลการพิจารณา</th><th></th></tr></thead>
       <tbody id="mineBody"></tbody>
     </table></div>
   </section>
 </main>
+
+<dialog class="wiz" id="wiz" aria-labelledby="wizTitle">
+  <div class="dhead"><h2 id="wizTitle" style="margin:0">ยื่นคำขอรับบริการ</h2><button class="x" id="wizClose" type="button" aria-label="ปิด">✕</button></div>
+  <div class="steps" id="wizSteps" aria-hidden="true"></div>
+  <form class="dbody" id="wf" novalidate>
+    <section data-step="0">
+      <div class="step-title">ข้อมูลผู้ยื่นคำขอ<small>กรอกครั้งแรกครั้งเดียว ระบบจดจำไว้ในอุปกรณ์นี้</small></div>
+      <label>ชื่อ-นามสกุล <span class="req">*</span></label><input name="full_name" autocomplete="name" placeholder="นาย/นาง/นางสาว ชื่อ นามสกุล">
+      <label>ตำแหน่ง/วิทยฐานะ</label><input name="position" placeholder="เช่น ครู วิทยฐานะครูชำนาญการ">
+      <label>กลุ่มงานที่สังกัด <span class="req">*</span></label><select name="department_id" class="deptSelect"></select>
+      <label>โทรศัพท์</label><input name="phone" inputmode="tel" autocomplete="tel" placeholder="0XX-XXX-XXXX">
+    </section>
+
+    <section data-step="1">
+      <div class="step-title">ต้องการให้ช่วยงานด้านใด<small>แตะเลือก 1 รายการ</small></div>
+      <input type="hidden" name="task_type">
+      <div class="tiles" id="taskTiles"></div>
+    </section>
+
+    <section data-step="2">
+      <div class="step-title">รายละเอียดงาน<small>ยิ่งชัด งานยิ่งเร็ว</small></div>
+      <label>เรื่อง <span class="req">*</span></label>
+      <input name="title" maxlength="200" placeholder="เช่น ขอให้จัดทำหนังสือเชิญประชุมผู้ปกครองนักเรียน">
+      <div class="suggest" id="titleSuggest"></div>
+      <label>รายละเอียดและสิ่งที่ต้องการได้รับ</label>
+      <textarea name="detail" maxlength="3000" placeholder="วัตถุประสงค์ ผู้รับ จำนวน รูปแบบที่ต้องการ"></textarea>
+      <label>ลิงก์ต้นฉบับ/เอกสารประกอบ <span class="hint">(Google Drive)</span></label>
+      <input name="doc_link" type="url" inputmode="url" placeholder="https://">
+      <details style="margin-top:10px"><summary class="small">ระบุเพิ่มเติม (ไม่บังคับ): งานของกลุ่มงานอื่น / จำนวน</summary>
+        <label>งานนี้เป็นภารกิจของกลุ่มงาน</label><select name="for_department_id" class="deptSelect"></select>
+        <div class="row">
+          <div><label>จำนวน</label><input name="quantity" type="number" inputmode="numeric" min="0" max="100000"></div>
+          <div><label>หน่วยนับ</label><select name="quantity_unit"><option value="">— ไม่ระบุ —</option><option>ฉบับ</option><option>แผ่น</option><option>ชุด</option><option>เล่ม</option><option>รายการ</option></select></div>
+        </div>
+      </details>
+    </section>
+
+    <section data-step="3">
+      <div class="step-title">ความเร่งด่วนและกำหนดส่ง</div>
+      <label>ชั้นความเร็ว <span class="hint">(ตามระเบียบงานสารบรรณ)</span></label>
+      <input type="hidden" name="speed_class" value="normal">
+      <div class="chips" id="speedChips"></div>
+      <div id="refBox" class="hidden">
+        <div class="notice warn small" style="margin:6px 0">งานด่วนที่สุดต้องมีหนังสือหรือคำสั่งต้นเรื่อง เพื่อยืนยันความเร่งด่วนและจัดลำดับก่อนงานอื่นได้อย่างเป็นธรรม</div>
+        <div class="row">
+          <div><label>เลขที่หนังสือ/คำสั่งอ้างอิง <span class="req">*</span></label><input name="ref_doc_no" maxlength="80" placeholder="เช่น ศธ 04303/ว1234"></div>
+          <div><label>ลงวันที่</label><input name="ref_doc_date" type="date"></div>
+        </div>
+      </div>
+      <label>ต้องการรับงานเมื่อ <span class="req">*</span></label>
+      <div class="chips" id="dueChips"></div>
+      <input name="due_at" id="dueAt" type="datetime-local">
+      <div id="leadInfo" class="small muted" style="margin-top:4px"></div>
+      <label>ผู้สั่งการ/ผู้มอบหมาย <span class="hint">(ถ้ามี)</span></label>
+      <input name="ordered_by" maxlength="120" list="orderedByList" placeholder="เช่น ผู้อำนวยการสถานศึกษา">
+      <datalist id="orderedByList"><option>ผู้อำนวยการสถานศึกษา</option><option>รองผู้อำนวยการกลุ่มบริหารทั่วไป</option><option>รองผู้อำนวยการกลุ่มบริหารวิชาการ</option><option>รองผู้อำนวยการกลุ่มบริหารงบประมาณ</option><option>รองผู้อำนวยการกลุ่มบริหารงานบุคคล</option></datalist>
+    </section>
+
+    <section data-step="4">
+      <div class="step-title">ตรวจทานก่อนยื่น</div>
+      <dl class="review" id="review"></dl>
+      <button type="button" id="btnPrecheck">🤖 ให้ AI วิเคราะห์ว่างานนี้ควรเป็นของใคร/ฝ่ายใด</button>
+      <div id="precheckOut"></div>
+      <label class="check" style="margin-top:12px"><input type="checkbox" name="certified" value="1">
+        ข้าพเจ้ารับรองว่าข้อมูลเป็นความจริง คำขอนี้เป็นงานในหน้าที่ราชการ และยอมรับผลการพิจารณาของกลุ่มบริหารทั่วไป</label>
+    </section>
+
+    <section data-step="5" id="resultStep"></section>
+    <div class="error" id="wizErr" role="alert"></div>
+  </form>
+  <div class="dfoot"><button type="button" id="wizBack" class="grow">← ย้อนกลับ</button><button type="button" id="wizNext" class="primary">ถัดไป →</button></div>
+</dialog>
+
 <script type="module">
-import { $, api, esc, fmtDT, fmtLead, header, relTag, priTag, statusTag, fmtMin } from "/common.js";
+import { $, $$, api, esc, fmtDT, fmtLead, header, relTag, priTag, statusTag, fmtMin, track, toast, confirmBox, alertBox, copyText, labelTable, SLA } from "/common.js";
+import { openPromptHelper } from "/prompts.js";
+import { openWhy } from "/why.js";
 header("request");
-let meta;
+
+const ICON = { saraban_inout: "📨", official_letter: "✉️", order_announce: "📜", meeting: "👥", pr: "📢", facility: "🏫", doc_search: "🗂️", copy_scan: "🖨️", typing_other: "⌨️", personal: "👤", other: "➕" };
+const SUGGEST = {
+  official_letter: ["ขอให้จัดทำหนังสือเชิญประชุม", "ขอให้จัดทำหนังสือขอความอนุเคราะห์", "ขอให้จัดทำหนังสือส่งรายงาน"],
+  order_announce: ["ขอให้จัดทำคำสั่งแต่งตั้งคณะกรรมการ", "ขอให้จัดทำประกาศโรงเรียน"],
+  meeting: ["ขอให้จัดเตรียมห้องและเอกสารการประชุม", "ขอให้จัดทำรายงานการประชุม"],
+  saraban_inout: ["ขอเลขหนังสือส่ง", "ขอส่งหนังสือออกถึงหน่วยงานภายนอก"],
+  pr: ["ขอประชาสัมพันธ์กิจกรรมทางเพจโรงเรียน", "ขอให้ทำป้ายประชาสัมพันธ์"],
+  facility: ["ขอใช้ห้องประชุม", "ขอใช้รถตู้ของโรงเรียน", "ขอใช้เครื่องเสียงและโปรเจกเตอร์"],
+  doc_search: ["ขอสำเนาคำสั่งโรงเรียน", "ขอค้นหนังสือราชการย้อนหลัง"],
+};
+const PROMPT_OF = { official_letter: "letter_out", order_announce: "order", meeting: "minutes", pr: "pr", saraban_inout: "memo" };
+const SPEED_CLS = { most_urgent: "sp-3", very_urgent: "sp-2", urgent: "sp-1" };
+
+let meta, me = null;
+const W = { steps: [], i: 0, openedAt: 0, submitted: false };
+const dlg = $("#wiz"), form = $("#wf");
+const val = (n) => (form.elements[n]?.value ?? "").trim();
+
+// ───── วันเวลาไทย ─────
+const pad = (n) => String(n).padStart(2, "0");
+function bkkLocal(d) { const t = new Date(d.getTime() + 7 * 3600e3); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}T${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`; }
+function addWorkdays(n, hhmm = "15:30") {
+  const t = new Date(Date.now() + 7 * 3600e3);
+  let d = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()));
+  let left = n;
+  while (left > 0) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() % 6 !== 0) left--; }
+  return `${d.toISOString().slice(0, 10)}T${hhmm}`;
+}
 
 function fillDepts() {
-  for (const sel of document.querySelectorAll(".deptSelect")) {
-    sel.innerHTML = `<option value="">— โปรดเลือก —</option>` + meta.departments.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
-  }
+  for (const sel of $$(".deptSelect")) sel.innerHTML = `<option value="">— โปรดเลือก —</option>` + meta.departments.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
 }
 
 function updateLead() {
   const v = $("#dueAt").value;
+  $$("#dueChips .chip").forEach((c) => c.classList.toggle("on", c.dataset.v === v));
   if (!v) return ($("#leadInfo").textContent = "");
   const h = (Date.parse(v + ":00+07:00") - Date.now()) / 3600e3;
   const warn = h < meta.min_lead_hours;
-  $("#leadInfo").innerHTML = h < 0 ? `<span class="error">กำหนดวันและเวลาดังกล่าวล่วงเลยมาแล้ว กรุณาระบุใหม่</span>`
-    : `ระยะเวลายื่นล่วงหน้า ${fmtLead(h)} ${warn
-      ? `<b style="color:var(--critical)">⚠️ น้อยกว่าที่กำหนด (${meta.min_lead_hours} ชั่วโมง) — หากมิใช่งานในขอบข่าย จะเสนอหัวหน้ากลุ่มบริหารทั่วไปพิจารณาก่อน</b>`
-      : "✓ เป็นไปตามที่กำหนด"}`;
+  $("#leadInfo").innerHTML = h < 0 ? `<span class="error">เวลาดังกล่าวล่วงเลยมาแล้ว กรุณาเลือกใหม่</span>`
+    : `ยื่นล่วงหน้า ${fmtLead(h)} ${warn ? `<b style="color:var(--critical)">⚠️ น้อยกว่า ${meta.min_lead_hours} ชั่วโมง หากมิใช่งานในขอบข่ายจะเสนอหัวหน้ากลุ่มพิจารณาก่อน</b>` : "✓ เป็นไปตามที่กำหนด"}`;
 }
 
+function setSpeed(k) {
+  form.elements.speed_class.value = k;
+  $$("#speedChips .chip").forEach((c) => c.classList.toggle("on", c.dataset.k === k));
+  $("#refBox").classList.toggle("hidden", k !== "most_urgent");
+}
+function setTask(k) {
+  form.elements.task_type.value = k;
+  $$("#taskTiles .tile").forEach((t) => t.classList.toggle("on", t.dataset.k === k));
+  $("#titleSuggest").innerHTML = (SUGGEST[k] ?? []).map((s) => `<button type="button">${esc(s)}</button>`).join("");
+}
+
+// ───── ร่างอัตโนมัติ ─────
+const DRAFT = "req_draft";
+function saveDraft() {
+  const d = Object.fromEntries(new FormData(form));
+  delete d.certified; delete d.full_name; delete d.position; delete d.phone; delete d.department_id;
+  localStorage.setItem(DRAFT, JSON.stringify(d));
+}
+function loadDraft(d) {
+  for (const [k, v] of Object.entries(d)) if (form.elements[k] && form.elements[k].type !== "checkbox") form.elements[k].value = v;
+  setTask(d.task_type || ""); setSpeed(d.speed_class || "normal"); updateLead();
+}
+
+// ───── ขั้นตอน ─────
+function show() {
+  const step = W.steps[W.i];
+  $$("#wf section").forEach((s) => s.classList.toggle("hidden", Number(s.dataset.step) !== step));
+  $("#wizSteps").innerHTML = step === 5 ? "" : W.steps.map((_, i) => `<i class="${i <= W.i ? "on" : ""}"></i>`).join("");
+  $("#wizBack").classList.toggle("hidden", W.i === 0 || step === 5);
+  $("#wizNext").textContent = step === 4 ? "✔ ยื่นคำขอ" : step === 5 ? "เสร็จสิ้น" : "ถัดไป →";
+  $("#wizErr").textContent = "";
+  if (step === 3 && !$("#dueAt").value) { $("#dueAt").value = addWorkdays(1); updateLead(); }
+  if (step === 4) renderReview();
+  form.querySelector(`section[data-step="${step}"] input:not([type=hidden]), section[data-step="${step}"] textarea`)?.focus({ preventScroll: true });
+  form.scrollTop = 0;
+  track("form_step", `s${step}`);
+}
+
+function validate(step) {
+  if (step === 0) {
+    if (val("full_name").length < 3) return "กรุณากรอกชื่อ-นามสกุล";
+    if (!val("department_id")) return "กรุณาเลือกกลุ่มงานที่สังกัด";
+  }
+  if (step === 1 && !val("task_type")) return "กรุณาเลือกประเภทงาน";
+  if (step === 2 && !val("title")) return "กรุณากรอกเรื่อง";
+  if (step === 3) {
+    if (!val("due_at")) return "กรุณาระบุวันเวลาที่ต้องการรับงาน";
+    if (Date.parse(val("due_at") + ":00+07:00") < Date.now()) return "วันเวลาที่ต้องการรับงานต้องเป็นเวลาในอนาคต";
+    if (val("speed_class") === "most_urgent" && val("ref_doc_no").replace(/\s/g, "").length < 3) return "งานด่วนที่สุดต้องระบุเลขที่หนังสือ/คำสั่งอ้างอิง";
+  }
+  if (step === 4 && !form.elements.certified.checked) return "กรุณาทำเครื่องหมายรับรองข้อมูลก่อนยื่นคำขอ";
+  return "";
+}
+
+function renderReview() {
+  const t = meta.task_types.find((x) => x.key === val("task_type"));
+  const sp = meta.speed_classes.find((x) => x.key === val("speed_class"));
+  const rows = [
+    ["ผู้ยื่นคำขอ", me ? `${me.full_name} (${me.department_name ?? "-"})` : val("full_name")],
+    ["ประเภทงาน", t?.label], ["เรื่อง", val("title")], ["รายละเอียด", val("detail") || "-"],
+    ["ชั้นความเร็ว", sp?.label + (val("ref_doc_no") && val("speed_class") === "most_urgent" ? ` · อ้างอิง ${val("ref_doc_no")}` : "")],
+    ["ต้องการรับงาน", fmtDT(new Date(Date.parse(val("due_at") + ":00+07:00")).toISOString())],
+  ];
+  $("#review").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+  $("#precheckOut").innerHTML = "";
+}
+
+function routeHtml(route, suggested) {
+  if (route?.division) return `<div class="route-box">🧭 <b>ผู้รับผิดชอบตามคู่มือ:</b> ${esc(route.division_name)}${route.person ? ` · <b>${esc(route.person)}</b>` : ""}
+    <div class="small muted">มาตรฐานงาน: ${esc(route.sop_title)}${route.form ? ` · แบบฟอร์ม ${esc(route.form)}` : ""}</div></div>`;
+  return `<div class="route-box">🧭 <b>หน่วยงานที่ควรรับผิดชอบ:</b> ${esc(route?.division_name || suggested || "-")}</div>`;
+}
+
+async function next() {
+  const step = W.steps[W.i];
+  const err = validate(step);
+  if (err) { $("#wizErr").textContent = err; track("form_error", `s${step}`); return; }
+  const btn = $("#wizNext");
+  try {
+    btn.disabled = true;
+    if (step === 0) {
+      const { token } = await api("/api/register", { method: "POST", body: { full_name: val("full_name"), position: val("position"), department_id: val("department_id"), phone: val("phone") } });
+      localStorage.setItem("requester_token", token);
+      me = await api("/api/me");
+      track("register_done");
+      showMe();
+    }
+    if (step === 4) {
+      btn.textContent = "กำลังตรวจสอบคำขอ…";
+      const b = Object.fromEntries(new FormData(form));
+      if (!b.for_department_id) b.for_department_id = me.department_id;
+      const r = await api("/api/requests", { method: "POST", body: b });
+      W.submitted = true;
+      track("form_submit", r.ai_source, Date.now() - W.openedAt);
+      localStorage.removeItem(DRAFT);
+      renderResult(r);
+      W.steps.push(5);
+      loadMine();
+      loadStats();
+    }
+    if (step === 5) return dlg.close();
+    W.i++;
+    show();
+  } catch (e) {
+    $("#wizErr").textContent = e.message;
+    track("form_error", `api${step}`);
+  } finally {
+    btn.disabled = false;
+    if (W.steps[W.i] === 4) btn.textContent = "✔ ยื่นคำขอ";
+  }
+}
+
+function renderResult(r) {
+  const reasons = [];
+  if (r.ai_relevance === "out_of_scope") reasons.push("อยู่นอกขอบข่ายงานของกลุ่มบริหารทั่วไป");
+  if (r.is_rush) reasons.push("ยื่นกระชั้นชิดกว่าระยะเวลาที่กำหนด");
+  const share = `เรียน ${r.requester_name}\nกลุ่มบริหารทั่วไปได้รับคำขอเลขที่ ${r.code}\nเรื่อง ${r.title}\nกำหนดรับงาน ${fmtDT(r.due_at)}\nติดตามสถานะได้ที่ ${location.origin}/`;
+  $("#resultStep").innerHTML = `
+    <div style="text-align:center"><div style="font-size:44px">✅</div>
+      <div class="step-title" style="margin:0">ระบบได้รับคำขอแล้ว</div>
+      <div class="reg-no" style="font-size:26px">${esc(r.code)}</div></div>
+    ${r.needs_head_approval
+      ? `<div class="notice warn">เนื่องจากคำขอนี้${reasons.join(" และ")} จึงจะเสนอหัวหน้ากลุ่มบริหารทั่วไปพิจารณาก่อน</div>`
+      : `<div class="notice">บรรจุเข้าลำดับงานแล้ว เจ้าหน้าที่จะดำเนินการตามความเร่งด่วนและกำหนดเวลา</div>`}
+    ${routeHtml(r.route, r.ai_suggested_owner)}
+    <div class="ai-box"><div style="display:flex;gap:6px;flex-wrap:wrap">${relTag(r.ai_relevance)} ${priTag(r.ai_priority)}
+      <span class="tag">⏱ ประมาณ ${fmtMin(r.ai_est_minutes)}</span>${r.ai_sla_level ? `<span class="tag">${esc(SLA[r.ai_sla_level] ?? r.ai_sla_level)}</span>` : ""}</div>
+      <div style="margin-top:6px">${esc(r.ai_reason)}</div>
+      ${r.ai_advice ? `<div class="small" style="margin-top:4px"><b>คำแนะนำ:</b> ${esc(r.ai_advice)}</div>` : ""}</div>
+    <div class="actions" style="justify-content:center">
+      <button type="button" id="btnShare">📋 คัดลอกข้อความยืนยัน</button>
+      <button type="button" id="btnDraftAi">🤖 ให้ AI ช่วยเตรียมเอกสาร</button>
+    </div>`;
+  $("#btnShare").onclick = () => { copyText(share); track("share_copy"); };
+  $("#btnDraftAi").onclick = () => openPromptHelper({ subject: r.title, info: r.detail ?? "", key: PROMPT_OF[r.task_type] ?? "route" });
+}
+
+function openWizard() {
+  form.reset();
+  $("#resultStep").innerHTML = "";
+  setTask(""); setSpeed("normal"); $("#dueAt").value = "";
+  W.steps = me ? [1, 2, 3, 4] : [0, 1, 2, 3, 4];
+  W.i = 0; W.submitted = false; W.openedAt = Date.now();
+  if (me) form.elements.for_department_id.value = me.department_id;
+  const d = JSON.parse(localStorage.getItem(DRAFT) || "null");
+  dlg.showModal();
+  track("form_open");
+  show();
+  if (d && (d.title || d.task_type)) {
+    confirmBox(`มีร่างคำขอที่ยังไม่ได้ยื่น${d.title ? ` เรื่อง "${esc(d.title)}"` : ""} ต้องการใช้ต่อหรือไม่`, { title: "พบร่างคำขอ", ok: "ใช้ร่างเดิม" })
+      .then((ok) => { if (ok) { loadDraft(d); if (me) W.i = Math.min(W.steps.indexOf(d.title ? 3 : 2), 3); show(); } else localStorage.removeItem(DRAFT); });
+  }
+}
+
+async function closeWizard() {
+  if (!W.submitted && W.steps[W.i] >= 2 && val("title")) {
+    saveDraft();
+    toast("บันทึกร่างไว้แล้ว เปิดยื่นต่อได้ภายหลัง");
+  }
+  if (!W.submitted && W.i > 0) track("form_abandon", `s${W.steps[W.i]}`);
+  dlg.close();
+}
+
+// ───── รายการของฉัน / สถิติ ─────
 async function loadMine() {
+  if (!me) return;
   const rows = await api("/api/my-requests");
   $("#mineCard").classList.toggle("hidden", !rows.length);
   $("#mineBody").innerHTML = rows.map((r) => `<tr>
-    <td>${esc(r.code)}<div class="small muted">${fmtDT(r.ordered_at, false)}</div></td>
-    <td>${esc(r.title)}<div class="small muted">${esc(r.for_department)}</div></td>
+    <td><b>${esc(r.code)}</b><div class="small muted">${fmtDT(r.ordered_at, false)}</div></td>
+    <td>${esc(r.title)}${r.channel && r.channel !== "web" ? `<div class="small muted">บันทึกแทนโดยเจ้าหน้าที่</div>` : ""}</td>
     <td class="small">${fmtDT(r.due_at)}</td>
     <td>${relTag(r.ai_relevance)}</td><td>${statusTag(r.status)}</td>
     <td class="small">${esc(r.decision_note || "")}</td>
     <td>${r.status === "pending" ? `<button class="danger small" data-cancel="${r.id}">ยกเลิกคำขอ</button>` : ""}</td></tr>`).join("");
+  labelTable($("#mineTable"));
 }
-
-async function showMe() {
+async function loadStats() {
   try {
-    const me = await api("/api/me");
-    $("#meName").textContent = `${me.full_name}${me.position ? " ตำแหน่ง " + me.position : ""} (${me.department_name || "-"})`;
-    $("#regCard").classList.add("hidden");
-    $("#reqCard").classList.remove("hidden");
-    await loadMine();
-  } catch {
-    localStorage.removeItem("requester_token");
-    $("#regCard").classList.remove("hidden");
-    $("#reqCard").classList.add("hidden");
-    $("#mineCard").classList.add("hidden");
-  }
+    const s = await api("/api/public/stats");
+    $("#stats").innerHTML = `<span>งานในคิวขณะนี้ <b>${s.open}</b> งาน</span><span>เดือนนี้รับคำขอ <b>${s.month}</b> รายการ</span>` +
+      (s.on_time_pct !== null ? `<span>เสร็จทันกำหนด <b>${s.on_time_pct}%</b></span>` : "");
+  } catch { /* ไม่แสดงสถิติ */ }
+}
+function showMe() {
+  $("#meLine").innerHTML = me ? `ผู้ยื่นคำขอในอุปกรณ์นี้: <b>${esc(me.full_name)}</b> (${esc(me.department_name || "-")}) · <a href="#" id="switchUser">เปลี่ยนผู้ยื่นคำขอ</a>` : "";
+  $("#switchUser")?.addEventListener("click", async (e) => {
+    e.preventDefault();
+    if (!(await confirmBox("ออกจากข้อมูลผู้ยื่นคำขอเดิมในอุปกรณ์นี้ และลงทะเบียนใหม่ใช่หรือไม่"))) return;
+    localStorage.removeItem("requester_token"); me = null; showMe(); $("#mineCard").classList.add("hidden");
+  });
 }
 
-function showResult(r) {
-  const reasons = [];
-  if (r.ai_relevance === "out_of_scope") reasons.push("อยู่นอกขอบข่ายงานของกลุ่มบริหารทั่วไป");
-  if (r.is_rush) reasons.push("ยื่นคำขอกระชั้นชิดกว่าระยะเวลาที่กำหนด");
-  const head = r.needs_head_approval
-    ? `<div class="notice warn">เนื่องจากคำขอนี้${reasons.join(" และ")} จึงจะเสนอหัวหน้ากลุ่มบริหารทั่วไปพิจารณาก่อน
-       เจ้าหน้าที่จะดำเนินการเมื่อได้รับความเห็นชอบแล้ว</div>`
-    : `<div class="notice">คำขอได้รับการบรรจุเข้าลำดับงานแล้ว เจ้าหน้าที่จะดำเนินการตามลำดับความสำคัญและกำหนดเวลา</div>`;
-  $("#resultCard").innerHTML = `<h2>ระบบได้รับคำขอเลขที่ ${esc(r.code)} เรียบร้อยแล้ว</h2>${head}
-    <div class="ai-box">
-      <b>ผลการตรวจสอบเบื้องต้น</b>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0">${relTag(r.ai_relevance)} ${priTag(r.ai_priority)}
-      <span class="tag">⏱ ระยะเวลาดำเนินการโดยประมาณ ${fmtMin(r.ai_est_minutes)}</span></div>
-      <div><b>เหตุผล:</b> ${esc(r.ai_reason)}</div>
-      ${r.ai_relevance !== "in_scope" ? `<div><b>หน่วยงานที่ควรรับผิดชอบ:</b> ${esc(r.ai_suggested_owner)}</div>` : ""}
-      <div class="small muted">ตรวจสอบโดย${r.ai_source === "claude" ? "ระบบปัญญาประดิษฐ์ (AI) โดยอ้างอิงระเบียบและคู่มือปฏิบัติงาน" : "เกณฑ์พื้นฐานของระบบ"}
-        ผลดังกล่าวเป็นข้อเสนอเบื้องต้น การพิจารณาขั้นสุดท้ายเป็นอำนาจของกลุ่มบริหารทั่วไป</div>
-    </div>`;
-  $("#resultCard").classList.remove("hidden");
-  $("#resultCard").scrollIntoView({ behavior: "smooth" });
-}
-
-$("#regForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  $("#regErr").textContent = "";
+// ───── เหตุการณ์ ─────
+$("#taskTiles").addEventListener("click", (e) => { const t = e.target.closest(".tile"); if (t) { setTask(t.dataset.k); setTimeout(next, 120); } });
+$("#titleSuggest").addEventListener("click", (e) => { if (e.target.tagName === "BUTTON") { form.elements.title.value = e.target.textContent; form.elements.title.focus(); } });
+$("#speedChips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) setSpeed(c.dataset.k); });
+$("#dueChips").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (!c) return; $("#dueAt").value = c.dataset.v || ""; if (!c.dataset.v) $("#dueAt").focus(); updateLead(); });
+$("#dueAt").addEventListener("input", updateLead);
+$("#wizNext").addEventListener("click", next);
+$("#wizBack").addEventListener("click", () => { W.i = Math.max(0, W.i - 1); show(); });
+$("#wizClose").addEventListener("click", closeWizard);
+dlg.addEventListener("cancel", (e) => { e.preventDefault(); closeWizard(); });
+form.addEventListener("submit", (e) => { e.preventDefault(); next(); });
+form.addEventListener("input", () => { if (!W.submitted && W.steps[W.i] >= 1) saveDraft(); });
+$("#btnPrecheck").addEventListener("click", async () => {
+  track("precheck_click");
+  const out = $("#precheckOut");
+  out.innerHTML = `<p class="muted small">กำลังวิเคราะห์ตามคู่มือการปฏิบัติงาน…</p>`;
   try {
-    const { token } = await api("/api/register", { method: "POST", body: Object.fromEntries(new FormData(e.target)) });
-    localStorage.setItem("requester_token", token);
-    await showMe();
-  } catch (err) { $("#regErr").textContent = err.message; }
+    const b = Object.fromEntries(new FormData(form));
+    if (!b.for_department_id) b.for_department_id = me.department_id;
+    const r = await api("/api/precheck", { method: "POST", body: b });
+    out.innerHTML = routeHtml(r.route, r.suggested_owner) + `<div class="ai-box" style="margin-top:0">${relTag(r.relevance)} ${priTag(r.priority)}
+      <div style="margin-top:6px">${esc(r.reason)}</div>${r.advice ? `<div class="small"><b>คำแนะนำ:</b> ${esc(r.advice)}</div>` : ""}
+      ${r.relevance === "out_of_scope" ? `<div class="notice warn small">งานนี้อาจไม่ใช่ภารกิจของกลุ่มบริหารทั่วไป ท่านยังยื่นได้ แต่จะเสนอหัวหน้ากลุ่มพิจารณาก่อน</div>` : ""}</div>`;
+  } catch (e) { out.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
 });
-
-$("#reqForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  $("#reqErr").textContent = "";
-  const btn = $("#submitBtn");
-  btn.disabled = true; btn.textContent = "กำลังตรวจสอบคำขอ…";
-  try {
-    const r = await api("/api/requests", { method: "POST", body: Object.fromEntries(new FormData(e.target)) });
-    e.target.reset();
-    updateLead();
-    showResult(r);
-    await loadMine();
-  } catch (err) { $("#reqErr").textContent = err.message; }
-  finally { btn.disabled = false; btn.textContent = "ยื่นคำขอ"; }
-});
-
 $("#mineBody").addEventListener("click", async (e) => {
   const id = e.target.dataset.cancel;
-  if (!id || !confirm("ท่านประสงค์จะยกเลิกคำขอนี้ใช่หรือไม่")) return;
-  try { await api(`/api/my-requests/${id}/cancel`, { method: "POST" }); await loadMine(); } catch (err) { alert(err.message); }
+  if (!id || !(await confirmBox("ท่านประสงค์จะยกเลิกคำขอนี้ใช่หรือไม่", { ok: "ยกเลิกคำขอ", danger: true }))) return;
+  try { await api(`/api/my-requests/${id}/cancel`, { method: "POST" }); toast("ยกเลิกคำขอแล้ว"); await loadMine(); } catch (err) { alertBox(err.message); }
 });
-$("#switchUser").addEventListener("click", (e) => { e.preventDefault(); localStorage.removeItem("requester_token"); showMe(); });
-$("#dueAt").addEventListener("input", updateLead);
-setInterval(() => ($("#orderedAt").value = fmtDT(new Date().toISOString())), 30000);
+$("#btnNew").addEventListener("click", openWizard);
+$("#btnTrack").addEventListener("click", () => {
+  track("track_open");
+  if (!me || $("#mineCard").classList.contains("hidden")) return alertBox("ยังไม่มีคำขอที่ยื่นจากอุปกรณ์นี้ หากเจ้าหน้าที่บันทึกแทนท่าน กรุณาใช้เลขที่คำขอที่ได้รับสอบถามเจ้าหน้าที่", "ติดตามคำขอ");
+  $("#mineCard").scrollIntoView({ behavior: "smooth" });
+});
+$("#btnAi").addEventListener("click", () => openPromptHelper());
+$("#btnWhy").addEventListener("click", async () => { if (await openWhy()) openWizard(); });
 
+// ───── เริ่มต้น ─────
 meta = await api("/api/meta");
 $("#schoolName").textContent = meta.school_name;
 $("#schoolLine").textContent = meta.school_name;
 $("#minLead").textContent = meta.min_lead_hours;
-$("#taskType").innerHTML = `<option value="">— โปรดเลือก —</option>` + meta.task_types.map((t) => `<option value="${t.key}">${esc(t.label)}</option>`).join("");
-$("#speedClass").innerHTML = meta.speed_classes.map((s) => `<option value="${s.key}">${esc(s.label)}</option>`).join("");
+$("#taskTiles").innerHTML = meta.task_types.map((t) => `<button type="button" class="tile" data-k="${t.key}"><span class="ic">${ICON[t.key] ?? "•"}</span>${esc(t.label)}</button>`).join("");
+$("#speedChips").innerHTML = meta.speed_classes.map((s) => `<button type="button" class="chip ${SPEED_CLS[s.key] ?? ""}" data-k="${s.key}">${esc(s.label)}</button>`).join("");
+$("#dueChips").innerHTML = [["พรุ่งนี้ 15.30 น.", addWorkdays(1)], ["อีก 3 วันทำการ", addWorkdays(3)], ["อีก 1 สัปดาห์", addWorkdays(5)], ["กำหนดเอง", ""]]
+  .map(([l, v]) => `<button type="button" class="chip" data-v="${v}">${l}</button>`).join("");
 fillDepts();
-$("#orderedAt").value = fmtDT(new Date().toISOString());
-await showMe();
+if (localStorage.getItem("requester_token")) { try { me = await api("/api/me"); } catch { localStorage.removeItem("requester_token"); me = null; } }
+showMe();
+loadMine();
+loadStats();
+if (location.hash === "#new") openWizard();
 </script>
 </body>
 </html>

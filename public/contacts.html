@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F26522">
+<title>สรุปการติดต่อประสานงานรายวัน — PWK e-Saraban ระบบสารบรรณอิเล็กทรอนิกส์</title>
+<link rel="icon" href="/assets/logo-school.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <div class="card hidden" id="needLogin">กรุณา <a href="/staff.html">เข้าสู่ระบบ</a> ก่อนใช้งาน</div>
+  <div id="app" class="hidden">
+    <div class="row" style="align-items:end">
+      <div style="flex:2 1 320px">
+        <h1 style="margin:0">สรุปการติดต่อประสานงานรายวัน</h1>
+        <div class="muted small">ฝ่ายงาน / กลุ่มงาน / หน่วยงานที่มาติดต่อ สั่งงาน หรือส่งหนังสือในแต่ละวัน ทุกช่องทาง</div>
+      </div>
+      <div class="actions no-print" style="margin:0;flex:0 1 auto;align-items:center">
+        <button id="prev" aria-label="วันก่อนหน้า">◀</button>
+        <input type="date" id="date" style="width:auto">
+        <button id="next" aria-label="วันถัดไป">▶</button>
+        <button id="print">🖨️ พิมพ์</button>
+        <button class="primary" id="btnLog">＋ บันทึกการติดต่อ / คำสั่งด้วยวาจา</button>
+      </div>
+    </div>
+    <div class="print-only"><h2 id="printTitle"></h2></div>
+
+    <div class="grid kpi" style="margin:14px 0" id="kpis"></div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>แยกตามฝ่ายงาน / กลุ่มงาน / หน่วยงาน</h2>
+        <div class="legend" id="legend"></div>
+        <div id="groups"></div>
+      </div>
+      <div class="card">
+        <h2>ช่วงเวลาที่มีการติดต่อ</h2>
+        <div class="vbars" id="hours" style="height:160px"></div>
+        <div class="xlabels" id="hourLabels"></div>
+        <p class="small muted" id="peak"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>ลำดับเหตุการณ์ของวัน</h2>
+      <div style="overflow-x:auto"><table class="rtable" id="tl">
+        <thead><tr><th>เวลา</th><th>ช่องทาง</th><th>ผู้ติดต่อ</th><th>ฝ่าย/หน่วยงาน</th><th>เรื่อง</th><th>อ้างอิง / ผล</th><th></th></tr></thead>
+        <tbody id="tlBody"></tbody>
+      </table></div>
+      <p class="muted small" id="empty"></p>
+    </div>
+  </div>
+</main>
+<script type="module">
+import { $, $$, api, esc, fmtDT, header, todayBkk, modal, toast, track, alertBox, confirmBox, copyText, labelTable } from "/common.js";
+header("contacts");
+let meta, data;
+
+const CH = {
+  web: { icon: "🌐", label: "ยื่นผ่านระบบ", color: "#257de0" },
+  walk_in: { icon: "🚶", label: "มาติดต่อด้วยตนเอง", color: "#F26522" },
+  verbal: { icon: "🗣️", label: "สั่งงานด้วยวาจา", color: "#A63C10" },
+  phone: { icon: "📞", label: "โทรศัพท์", color: "#E8B020" },
+  line: { icon: "💬", label: "LINE / ข้อความ", color: "#00b894" },
+  meeting: { icon: "👥", label: "สั่งการในที่ประชุม", color: "#6F6A66" },
+  other: { icon: "•", label: "อื่น ๆ", color: "#C9BBB0" },
+  letter_in: { icon: "📥", label: "หนังสือรับ", color: "#4A4643" },
+  letter_out: { icon: "📤", label: "หนังสือส่ง", color: "#D9C7BA" },
+};
+const chTag = (k) => `<span class="tag" style="border-color:${CH[k]?.color}">${CH[k]?.icon ?? ""} ${CH[k]?.label ?? esc(k)}</span>`;
+const hhmm = (iso) => fmtDT(iso).split(" ").slice(-2).join(" ");
+
+function shiftDate(n) {
+  const d = new Date($("#date").value + "T00:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  $("#date").value = d.toISOString().slice(0, 10);
+  load();
+}
+
+async function load() {
+  const date = $("#date").value;
+  data = await api(`/api/contacts/daily?date=${date}`);
+  const thDate = fmtDT(date + "T00:00:00+07:00", false);
+  $("#printTitle").textContent = `สรุปการติดต่อประสานงาน กลุ่มบริหารทั่วไป ประจำวันที่ ${thDate}`;
+  const t = data.totals;
+  const offline = ["walk_in", "verbal", "phone", "line", "meeting", "other"].reduce((a, k) => a + (t[k] ?? 0), 0);
+  $("#kpis").innerHTML = [
+    ["🤝 การติดต่อทั้งหมด", `${data.total} ครั้ง`, `${data.people} ราย/หน่วยงาน`, ""],
+    ["🌐 ยื่นคำขอผ่านระบบ", `${t.web ?? 0} ครั้ง`, data.total ? `${Math.round(((t.web ?? 0) / data.total) * 100)}% ของทั้งหมด` : "", "gold"],
+    ["🗣️ วาจา/โทร/LINE/มาติดต่อ", `${offline} ครั้ง`, "เจ้าหน้าที่บันทึกแทน", "out"],
+    ["📥 หนังสือรับ · 📤 ส่ง", `${t.letter_in ?? 0} · ${t.letter_out ?? 0}`, "ฉบับ", "smoke"],
+  ].map(([l, v, s, c]) => `<div class="card kpi ${c}"><div class="l">${l}</div><div class="v">${v}</div><div class="small muted">${s}</div></div>`).join("");
+
+  const used = Object.keys(CH).filter((k) => t[k]);
+  $("#legend").innerHTML = used.map((k) => `<span><i style="background:${CH[k].color}"></i>${CH[k].icon} ${CH[k].label}</span>`).join("");
+  const max = Math.max(1, ...data.groups.map((g) => g.total));
+  $("#groups").innerHTML = data.groups.length ? data.groups.map((g) => `<div class="dept-row">
+      <div>${g.internal ? "🏫" : "🏛️"} ${esc(g.unit)}<div class="small muted">${g.people} คน/หน่วยงาน · ${Object.entries(g.by).map(([k, n]) => `${CH[k]?.icon ?? ""}${n}`).join(" ")}</div></div>
+      <div class="bar" style="width:${(g.total / max) * 100}%">${used.filter((k) => g.by[k]).map((k) => `<span style="flex:${g.by[k]};background:${CH[k].color}" title="${CH[k].label} ${g.by[k]}"></span>`).join("")}</div>
+      <div class="n">${g.total}<small> ครั้ง</small></div></div>`).join("")
+    : `<p class="muted">ยังไม่มีการติดต่อในวันนี้</p>`;
+
+  const hrs = data.hours.slice(7, 19);
+  const hmax = Math.max(1, ...hrs);
+  $("#hours").innerHTML = hrs.map((n, i) => `<div class="col" title="${i + 7}.00–${i + 8}.00 น. ${n} ครั้ง">${n ? `<span class="tot">${n}</span>` : ""}<div class="seg" style="height:${(n / hmax) * 100}%;background:var(--orange)"></div></div>`).join("");
+  $("#hourLabels").innerHTML = hrs.map((_, i) => `<span>${i + 7}</span>`).join("");
+  const peak = hrs.indexOf(Math.max(...hrs));
+  $("#peak").textContent = data.total ? `ช่วงที่มีการติดต่อมากที่สุด ${peak + 7}.00–${peak + 8}.00 น. (${hrs[peak]} ครั้ง) · แสดงช่วง 07.00–19.00 น.` : "";
+
+  $("#tlBody").innerHTML = data.items.map((it) => `<tr>
+    <td style="white-space:nowrap">${hhmm(it.at)}</td><td>${chTag(it.channel)}</td><td>${esc(it.who)}</td><td class="small">${esc(it.unit)}</td>
+    <td>${esc(it.title)}</td>
+    <td class="small">${it.kind === "request" ? `<a href="/staff.html#${it.id}">${esc(it.ref)}</a>` : it.kind.startsWith("letter") ? `<a href="/register.html#${it.id}">${esc(it.ref)}</a>` : esc(it.ref || "")} ${esc(it.kind === "contact" ? it.status : "")}</td>
+    <td>${it.kind === "contact" && !it.ref ? `<button class="small danger no-print" data-del="${it.id}" aria-label="ลบ">ลบ</button>` : ""}</td></tr>`).join("");
+  $("#empty").textContent = data.items.length ? "" : "ไม่มีรายการ";
+  labelTable($("#tl"));
+}
+
+function openLog() {
+  const depts = meta.departments.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
+  const tasks = meta.task_types.map((t) => `<option value="${t.key}">${esc(t.label)}</option>`).join("");
+  const speeds = meta.speed_classes.map((s) => `<option value="${s.key}">${esc(s.label)}</option>`).join("");
+  const now = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16);
+  const tomorrow = new Date(Date.now() + 7 * 3600e3 + 86400e3).toISOString().slice(0, 10) + "T15:30";
+  return modal({
+    title: "บันทึกการติดต่อ / คำสั่งด้วยวาจา",
+    html: `<p class="small muted" style="margin-top:0">ใช้เมื่อมีผู้มาติดต่อ โทร ส่ง LINE หรือสั่งงานด้วยวาจา — รับเรื่องไว้ก่อน ไม่ต้องปฏิเสธ แล้วบันทึกที่นี่ภายใน 15 วินาที</p>
+      <label>ช่องทาง</label><div class="chips" data-ch>${meta.contact_channels.map((c, i) => `<button type="button" class="chip${i === 1 ? " on" : ""}" data-k="${c.key}">${c.icon} ${c.label}</button>`).join("")}</div>
+      <div class="row">
+        <div><label>ชื่อผู้ติดต่อ/ผู้สั่งงาน <span class="req">*</span></label><input data-f="person" maxlength="120" autocomplete="off"></div>
+        <div><label>ฝ่าย/กลุ่มงาน</label><select data-f="department_id"><option value="">— บุคคล/หน่วยงานภายนอก —</option>${depts}</select></div>
+      </div>
+      <div data-ext><label>หน่วยงานภายนอก</label><input data-f="org_text" maxlength="200" placeholder="เช่น ผู้ปกครอง, อบต.กังแอน, สพม.สุรินทร์"></div>
+      <label>เรื่องที่ติดต่อ/สั่งงาน <span class="req">*</span></label><textarea data-f="purpose" maxlength="500" style="min-height:70px"></textarea>
+      <div class="row">
+        <div><label>ผลการดำเนินการ</label><input data-f="outcome" maxlength="500" placeholder="เช่น ให้ข้อมูลแล้ว, ส่งต่องานบุคคล"></div>
+        <div style="flex:0 1 140px"><label>ใช้เวลา (นาที)</label><input data-f="minutes" type="number" min="0" max="600" inputmode="numeric"></div>
+        <div style="flex:0 1 200px"><label>เวลา</label><input data-f="at" type="datetime-local" value="${now}"></div>
+      </div>
+      <label class="check" style="margin-top:12px"><input type="checkbox" data-f="create_request"> <span><b>บันทึกเป็นคำขอรับบริการ</b> (ออกเลขที่คำขอให้ผู้สั่งงาน ระบบ AI คัดกรองและจัดลำดับเหมือนยื่นเอง)</span></label>
+      <div data-req class="hidden">
+        <div class="row">
+          <div><label>ประเภทงาน</label><select data-r="task_type">${tasks}</select></div>
+          <div><label>ชั้นความเร็ว</label><select data-r="speed_class">${speeds}</select></div>
+        </div>
+        <div class="row">
+          <div><label>ต้องการรับงาน</label><input data-r="due_at" type="datetime-local" value="${tomorrow}"></div>
+          <div><label>เลขที่หนังสืออ้างอิง <span class="hint">(บังคับเมื่อด่วนที่สุด)</span></label><input data-r="ref_doc_no" maxlength="80"></div>
+        </div>
+      </div>`,
+    actions: [{ label: "ยกเลิก", value: null }, {
+      label: "บันทึก", cls: "primary",
+      validate: async (dlg) => {
+        const g = (k) => dlg.querySelector(`[data-f="${k}"]`);
+        const body = {
+          channel: dlg.querySelector("[data-ch] .on")?.dataset.k, person: g("person").value.trim(), department_id: g("department_id").value,
+          org_text: g("org_text").value.trim(), purpose: g("purpose").value.trim(), outcome: g("outcome").value.trim(), minutes: g("minutes").value, at: g("at").value,
+          create_request: g("create_request").checked,
+        };
+        if (body.create_request) {
+          body.request = Object.fromEntries([...dlg.querySelectorAll("[data-r]")].map((e) => [e.dataset.r, e.value.trim()]));
+          body.request.title = body.purpose.split("\n")[0].slice(0, 200);
+          body.request.detail = body.purpose;
+        }
+        try { dlg._r = await api("/api/contacts", { method: "POST", body }); dlg._r.person = body.person; } catch (e) { return e.message; }
+        return "";
+      },
+      value: (dlg) => dlg._r,
+    }],
+    onOpen(dlg) {
+      dlg.querySelector("[data-ch]").onclick = (e) => { const c = e.target.closest(".chip"); if (c) dlg.querySelectorAll("[data-ch] .chip").forEach((x) => x.classList.toggle("on", x === c)); };
+      const dep = dlg.querySelector('[data-f="department_id"]');
+      dep.onchange = () => dlg.querySelector("[data-ext]").classList.toggle("hidden", !!dep.value);
+      dlg.querySelector('[data-f="create_request"]').onchange = (e) => dlg.querySelector("[data-req]").classList.toggle("hidden", !e.target.checked);
+      dlg.querySelector('[data-f="person"]').focus();
+    },
+  }).then(async (r) => {
+    if (!r) return;
+    track("contact_log", r.request ? "request" : "contact");
+    $("#date").value = todayBkk();
+    await load();
+    if (!r.request) return toast("บันทึกการติดต่อแล้ว");
+    const q = r.request;
+    const msg = `เรียน ${r.person}\nกลุ่มบริหารทั่วไปได้บันทึกงานที่ท่านสั่งไว้ในระบบแล้ว\nเลขที่คำขอ ${q.code}\nเรื่อง ${q.title}\nกำหนดรับงาน ${fmtDT(q.due_at)}\nผู้รับผิดชอบตามคู่มือ: ${q.route?.division_name || q.ai_suggested_owner || "-"}\nติดตามสถานะ/ยื่นคำขอครั้งต่อไปได้ที่ ${location.origin}/`;
+    const send = await modal({
+      title: `✅ ออกเลขที่คำขอ ${esc(q.code)} แล้ว`,
+      html: `<p style="margin-top:0">ส่งข้อความยืนยันนี้ให้ผู้สั่งงาน (เช่น ทาง LINE) เพื่อให้มีหลักฐานร่วมกันและชวนให้ยื่นผ่านระบบในครั้งต่อไป</p><div class="prompt-box">${esc(msg)}</div>`,
+      actions: [{ label: "ปิด", value: false }, { label: "📋 คัดลอกข้อความ", value: true, cls: "primary" }],
+    });
+    if (send) { copyText(msg); track("share_copy", "verbal"); }
+  });
+}
+
+async function init() {
+  const s = await api("/api/session");
+  if (!s.user) { $("#needLogin").classList.remove("hidden"); return; }
+  meta = await api("/api/meta");
+  $("#app").classList.remove("hidden");
+  $("#date").value = todayBkk();
+  await load();
+}
+$("#prev").onclick = () => shiftDate(-1);
+$("#next").onclick = () => shiftDate(1);
+$("#date").onchange = load;
+$("#print").onclick = () => { track("print"); print(); };
+$("#btnLog").onclick = openLog;
+$("#tlBody").onclick = async (e) => {
+  const id = e.target.dataset.del;
+  if (!id || !(await confirmBox("ลบรายการติดต่อนี้ใช่หรือไม่", { danger: true, ok: "ลบ" }))) return;
+  try { await api(`/api/contacts/${id}`, { method: "DELETE" }); load(); } catch (err) { alertBox(err.message); }
+};
+init().catch((e) => alertBox(e.message));
+</script>
+</body>
+</html>

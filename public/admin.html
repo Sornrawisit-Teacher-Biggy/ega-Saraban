@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ตั้งค่าระบบ — PWK e-Saraban ระบบสารบรรณอิเล็กทรอนิกส์</title>
 <meta name="theme-color" content="#F26522">
 <link rel="icon" href="/assets/logo-school.png">
@@ -36,10 +36,37 @@
         <div><label>คำขอกระชั้นชิดต้องผ่านหัวหน้ากลุ่ม</label><select name="require_head_for_rush"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
         <div><label>รหัสหนังสือส่งของสถานศึกษา <span class="hint">(ระบบต่อท้ายด้วยเลขทะเบียนส่ง เช่น "ศธ 04xxx.xxx/")</span></label><input name="doc_prefix" maxlength="40"></div>
         <div style="flex:2 1 320px"><label>วันหยุดราชการ <span class="hint">(ใช้คำนวณ SLA วันทำการ รูปแบบ 2026-12-31 คั่นด้วยจุลภาค)</span></label><input name="holidays" maxlength="4000"></div>
+        <div style="flex:1 1 100%"><label>ผู้รับผิดชอบรายฝ่าย <span class="hint">(ให้ AI แนะนำ "งานนี้ควรเป็นของใคร" บรรทัดละ เลขฝ่าย=ชื่อ เช่น 3=นายสมชาย ใจดี)</span></label>
+          <textarea name="division_owners" maxlength="2000" style="min-height:110px" placeholder="1=ชื่อหัวหน้าฝ่ายอำนวยการ สารบรรณ และยุทธศาสตร์&#10;2=ชื่อหัวหน้าฝ่ายสารสนเทศ เทคโนโลยี โสตฯ และประชาสัมพันธ์&#10;3=ชื่อหัวหน้าฝ่ายอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ&#10;4=ชื่อหัวหน้าฝ่ายสวัสดิภาพ ความปลอดภัย และควบคุมภายใน&#10;5=ชื่อหัวหน้าฝ่ายเครือข่ายชุมชนและสนับสนุนกิจการนักเรียน"></textarea></div>
         <div style="flex:1 1 100%"><label>ลิงก์คลังเอกสาร (โฟลเดอร์ Google Drive)</label><input name="archive_folder_url" type="url" placeholder="https://drive.google.com/drive/folders/..."></div>
         <div style="flex:0 0 auto"><button class="primary">บันทึก</button></div>
       </form>
       <div class="small muted" id="settingsMsg"></div>
+    </section>
+
+    <section class="card">
+      <h2>การเชื่อมต่อข้อมูลกับ E-Saraban หลักของโรงเรียน และ Smart Office สพม.สุรินทร์</h2>
+      <p class="small muted" style="margin-top:0">ใช้รหัสชั้นความเร็ว/ชั้นความลับชุดเดียวกับ E-Saraban หลัก (normal · urgent · very · immediate) และคอลัมน์ทะเบียนตามแบบท้ายระเบียบงานสารบรรณ
+        ระบบอื่นดึง/ส่งข้อมูลได้ด้วยกุญแจเชื่อมต่อ (ส่งในส่วนหัว <code>x-api-key</code>) · หนังสือที่มีชั้นความลับจะไม่ส่งเนื้อหาออกนอกระบบ</p>
+      <dl class="kv small">
+        <dt>ดึงหนังสือ (JSON)</dt><dd><code>GET <span class="origin"></span>/api/exchange/letters?since=2026-12-01T00:00:00Z</code></dd>
+        <dt>ส่งหนังสือเข้า (JSON)</dt><dd><code>POST <span class="origin"></span>/api/exchange/letters</code> body <code>{"items":[{"kind":"incoming","title":"…","data":{…}}]}</code></dd>
+        <dt>ทะเบียน CSV ตามระเบียบ</dt><dd><code>GET <span class="origin"></span>/api/exchange/register.csv?dir=in&amp;year=2569</code></dd>
+        <dt>Smart Office สพม.</dt><dd>ยังไม่มี API สาธารณะ: ใช้ปุ่ม "📋 วางข้อความจาก Smart Office" ในหน้าทะเบียนหนังสือ ระบบแยกเลขที่ ลงวันที่ เรื่อง จาก ชั้นความเร็ว และกำหนดส่งให้อัตโนมัติ</dd>
+      </dl>
+      <div class="actions"><span id="keyState" class="small"></span>
+        <button id="keyNew" class="primary">ออกกุญแจเชื่อมต่อใหม่</button><button id="keyDel" class="danger">ยกเลิกกุญแจ</button></div>
+    </section>
+
+    <section class="card">
+      <h2>สถิติการใช้งานระบบ (หลังบ้าน) สำหรับวิเคราะห์และพัฒนาระบบ</h2>
+      <p class="small muted" style="margin-top:0">เก็บแบบไม่ระบุตัวตน (เลขสุ่มต่อการเปิดใช้งาน ไม่เก็บชื่อหรือข้อความที่กรอก) ตาม พ.ร.บ.คุ้มครองข้อมูลส่วนบุคคล พ.ศ. 2562 · เก็บไม่เกิน 400 วัน</p>
+      <div class="row" style="align-items:center">
+        <div style="flex:0 1 200px"><select id="uDays"><option value="7">7 วันล่าสุด</option><option value="30" selected>30 วันล่าสุด</option><option value="90">90 วันล่าสุด</option><option value="365">1 ปี</option></select></div>
+        <div style="flex:0 1 auto"><a class="btn" href="/api/usage.csv">⬇️ ดาวน์โหลดข้อมูลดิบ (CSV)</a></div>
+      </div>
+      <div class="grid kpi" style="margin:12px 0" id="uKpi"></div>
+      <div class="grid two" id="uTables"></div>
     </section>
 
     <section class="card">
@@ -94,7 +121,7 @@
   </div>
 </main>
 <script type="module">
-import { $, api, esc, header } from "/common.js";
+import { $, $$, api, esc, header, confirmBox, alertBox, modal, copyText, fmtMin } from "/common.js";
 header("admin");
 let kb = [], staff = [];
 const form = (f) => Object.fromEntries(new FormData(f));
@@ -109,12 +136,58 @@ async function init() {
   const { user } = await api("/api/session");
   if (!user || user.role === "staff") return $("#needLogin").classList.remove("hidden");
   $("#app").classList.remove("hidden");
-  await Promise.all([loadSettings(), loadKb(), loadStaff()]);
+  $$(".origin").forEach((e) => (e.textContent = location.origin));
+  $("#keyNew").classList.toggle("hidden", user.role !== "admin");
+  $("#keyDel").classList.toggle("hidden", user.role !== "admin");
+  await Promise.all([loadSettings(), loadKb(), loadStaff(), loadUsage()]);
 }
+
+const EV_TH = { page_view: "เปิดหน้า", form_open: "เปิดแบบคำขอ", form_step: "ผ่านขั้นตอนแบบคำขอ", form_submit: "ยื่นคำขอสำเร็จ", form_error: "กรอกผิด/ไม่ครบ",
+  form_abandon: "ปิดแบบคำขอก่อนยื่น", register_done: "ลงทะเบียนผู้ยื่นใหม่", why_open: "อ่าน \"ทำไมต้องยื่นผ่านระบบ\"", precheck_click: "ให้ AI วิเคราะห์ก่อนยื่น",
+  ai_prompt_open: "เปิดผู้ช่วยพรอมต์ AI", ai_prompt_copy: "คัดลอกพรอมต์", ai_open_chatgpt: "เปิด ChatGPT", ai_open_gemini: "เปิด Gemini", ai_open_claude: "เปิด Claude",
+  track_open: "ติดตามคำขอ", share_copy: "คัดลอกข้อความยืนยัน", paste_parse: "วางข้อความจาก Smart Office", import_done: "นำเข้าข้อมูล", export_csv: "ส่งออกข้อมูล",
+  contact_log: "บันทึกการติดต่อ", print: "พิมพ์รายงาน" };
+const DEV_TH = { mobile: "📱 มือถือ", tablet: "📲 แท็บเล็ต/iPad", desktop: "💻 คอมพิวเตอร์", unknown: "ไม่ทราบ" };
+const CH_TH = { web: "🌐 ยื่นผ่านระบบ", verbal: "🗣️ วาจา", phone: "📞 โทรศัพท์", line: "💬 LINE", walk_in: "🚶 มาติดต่อ" };
+async function loadUsage() {
+  const u = await api(`/api/usage?days=${$("#uDays").value}`);
+  const f = u.funnel;
+  const conv = f.open ? Math.round((f.submit / f.open) * 100) : null;
+  const web = u.request_channels.find((c) => c.channel === "web")?.n ?? 0;
+  const allReq = u.request_channels.reduce((a, c) => a + c.n, 0);
+  $("#uKpi").innerHTML = [
+    ["เปิดแบบคำขอ → ยื่นสำเร็จ", conv === null ? "N/A" : `${conv}%`, `${f.submit} จาก ${f.open} ครั้ง · ปิดกลางคัน ${f.abandon}`],
+    ["เวลากรอก (มัธยฐาน)", u.median_fill_ms ? fmtMin(u.median_fill_ms / 60000) : "N/A", "ตั้งแต่เปิดแบบจนยื่นสำเร็จ"],
+    ["คำขอที่ยื่นผ่านระบบเอง", allReq ? `${Math.round((web / allReq) * 100)}%` : "N/A", `${web} จาก ${allReq} คำขอ (ที่เหลือเจ้าหน้าที่บันทึกแทน)`],
+    ["ผู้ใช้งาน (ครั้งที่เปิดใช้)", u.by_device.reduce((a, d) => a + d.sessions, 0), u.by_device.map((d) => `${DEV_TH[d.device] ?? d.device} ${d.sessions}`).join(" · ")],
+  ].map(([l, v, s]) => `<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="small muted">${s}</div></div>`).join("");
+  const tbl = (title, head, rows) => `<div><h3>${title}</h3><table><thead><tr>${head.map((h, i) => `<th class="${i ? "num" : ""}">${h}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i ? "num" : ""}">${c}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${head.length}" class="muted">ยังไม่มีข้อมูล</td></tr>`}</tbody></table></div>`;
+  $("#uTables").innerHTML =
+    tbl("เหตุการณ์การใช้งาน", ["เหตุการณ์", "ครั้ง", "ผู้ใช้"], u.by_event.map((e) => [esc(EV_TH[e.event] ?? e.event), e.n, e.sessions])) +
+    tbl("หน้าที่เปิดใช้", ["หน้า", "ครั้ง", "ผู้ใช้"], u.by_page.map((e) => [esc(e.page), e.n, e.sessions])) +
+    tbl("ช่องทางที่รับคำขอ", ["ช่องทาง", "คำขอ"], u.request_channels.map((c) => [CH_TH[c.channel] ?? esc(c.channel), c.n])) +
+    tbl("รายวัน", ["วันที่", "ผู้ใช้", "ยื่นคำขอ"], u.per_day.slice(-14).reverse().map((d) => [d.day, d.sessions, d.submits]));
+}
+$("#uDays").addEventListener("change", loadUsage);
+$("#keyNew").addEventListener("click", async () => {
+  if (!(await confirmBox("ออกกุญแจใหม่จะทำให้กุญแจเดิมใช้ไม่ได้ทันที ดำเนินการต่อหรือไม่"))) return;
+  const { key } = await api("/api/exchange/key", { method: "POST" });
+  const ok = await modal({ title: "กุญแจเชื่อมต่อระบบ", html: `<p>คัดลอกเก็บไว้ในระบบปลายทาง (เช่น ตั้งเป็น secret ของ E-Saraban หลัก) <b>ระบบจะไม่แสดงกุญแจนี้อีก</b></p><div class="prompt-box">${esc(key)}</div>`,
+    actions: [{ label: "📋 คัดลอก", value: true, cls: "primary" }] });
+  if (ok) copyText(key);
+  loadSettings();
+});
+$("#keyDel").addEventListener("click", async () => {
+  if (!(await confirmBox("ยกเลิกกุญแจเชื่อมต่อ ระบบภายนอกจะดึง/ส่งข้อมูลไม่ได้จนกว่าจะออกกุญแจใหม่", { danger: true, ok: "ยกเลิกกุญแจ" }))) return;
+  await api("/api/exchange/key", { method: "DELETE" });
+  loadSettings();
+});
 
 async function loadSettings() {
   const s = await api("/api/settings");
   for (const [k, v] of Object.entries(s)) { const el = $(`#settingsForm [name=${k}]`); if (el) el.value = v; }
+  $("#keyState").textContent = s.exchange_key_set ? "🔑 มีกุญแจเชื่อมต่อที่ใช้งานอยู่" : "ยังไม่ได้ออกกุญแจเชื่อมต่อ";
 }
 async function loadKb() {
   kb = await api("/api/kb");
@@ -131,19 +204,21 @@ async function loadStaff() {
 
 $("#setupForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  try { await api("/api/setup", { method: "POST", body: form(e.target) }); alert("สร้างบัญชีแล้ว กรุณาเข้าสู่ระบบ"); location.href = "/staff.html"; }
+  try { await api("/api/setup", { method: "POST", body: form(e.target) }); await alertBox("สร้างบัญชีแล้ว กรุณาเข้าสู่ระบบ"); location.href = "/staff.html"; }
   catch (err) { $("#setupErr").textContent = err.message; }
 });
 $("#settingsForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  await api("/api/settings", { method: "POST", body: form(e.target) });
-  $("#settingsMsg").textContent = "บันทึกแล้ว";
+  try {
+    await api("/api/settings", { method: "POST", body: form(e.target) });
+    $("#settingsMsg").textContent = "✓ บันทึกแล้ว";
+  } catch (err) { $("#settingsMsg").innerHTML = `<span class="error">${esc(err.message)}</span>`; }
 });
 $("#kbList").addEventListener("click", async (e) => {
   const id = Number(e.target.dataset.edit || e.target.dataset.del);
   if (!id) return;
   if (e.target.dataset.del) {
-    if (!confirm("ลบเอกสารนี้?")) return;
+    if (!(await confirmBox("ลบเอกสารนี้ออกจากฐานความรู้ใช่หรือไม่", { danger: true, ok: "ลบ" }))) return;
     await api(`/api/kb/${id}`, { method: "DELETE" });
     return loadKb();
   }

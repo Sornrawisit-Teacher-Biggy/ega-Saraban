@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F26522">
 <title>ทะเบียนหนังสือรับ–ส่ง — PWK e-Saraban ระบบสารบรรณอิเล็กทรอนิกส์</title>
 <link rel="icon" href="/assets/logo-school.png">
@@ -20,6 +20,7 @@
       <div class="actions no-print" style="flex:0 0 auto;margin:0">
         <button class="primary" id="newIn">＋ ลงทะเบียนหนังสือรับ</button>
         <button class="primary" id="newOut">＋ ออกเลขหนังสือส่ง</button>
+        <button id="btnExchange" title="แลกเปลี่ยนข้อมูลกับ E-Saraban หลัก / Smart Office สพม.สุรินทร์">⇅ นำเข้า/ส่งออก</button>
       </div>
     </div>
 
@@ -47,7 +48,7 @@
       </div>
       <div class="print-only"><h2 id="printTitle"></h2></div>
       <p class="small muted" id="viewNote"></p>
-      <div style="overflow-x:auto"><table>
+      <div style="overflow-x:auto"><table class="rtable" id="regTable">
         <thead id="thead"></thead>
         <tbody id="tbody"></tbody>
       </table></div>
@@ -57,10 +58,15 @@
 </main>
 
 <!-- แบบลงทะเบียน -->
-<dialog id="formDlg">
-  <div class="dhead"><b id="formTitle"></b><button id="formClose" type="button">ปิด</button></div>
+<dialog id="formDlg" class="pop">
+  <div class="dhead"><b id="formTitle"></b><button id="formClose" type="button" class="x" aria-label="ปิด">✕</button></div>
   <form class="dbody" id="form">
     <div id="replaceNote"></div>
+    <details class="in-only paste-box" id="pasteBox" open>
+      <summary><b>📋 วางข้อความจาก Smart Office สพม.สุรินทร์ / AMSS++ / ตัวหนังสือ</b> <span class="hint">ไม่ต้องพิมพ์ซ้ำ</span></summary>
+      <textarea id="pasteText" style="min-height:90px" placeholder="คัดลอกหน้ารายละเอียดหนังสือ (ที่ ... ลงวันที่ ... เรื่อง ... จาก ...) มาวางที่นี่"></textarea>
+      <div class="actions" style="margin-top:6px"><button type="button" id="pasteBtn">✨ แยกข้อมูลลงแบบอัตโนมัติ</button><span class="small muted" id="pasteMsg"></span></div>
+    </details>
     <div class="row">
       <div><label>ชั้นความเร็ว <span class="req">*</span></label><select name="speed_class" id="fSpeed"></select></div>
       <div><label>ชั้นความลับ <span class="req">*</span></label><select name="secrecy" id="fSecrecy"></select></div>
@@ -99,13 +105,13 @@
 </dialog>
 
 <!-- รายละเอียด -->
-<dialog id="dlg">
-  <div class="dhead"><b id="dTitle"></b><button id="dClose">ปิด</button></div>
+<dialog id="dlg" class="pop wide">
+  <div class="dhead"><b id="dTitle"></b><button id="dClose" class="x" aria-label="ปิด">✕</button></div>
   <div class="dbody" id="dBody"></div>
 </dialog>
 
 <script type="module">
-import { $, $$, api, esc, fmtDT, header, todayBkk, LETTER_STATUS, SPEED, SECRET } from "/common.js";
+import { $, $$, api, esc, fmtDT, header, todayBkk, LETTER_STATUS, SPEED, SECRET, alertBox, modal, toast, track, labelTable } from "/common.js";
 header("register");
 let meta, me, dir = "in", view = "open", replacesId = null;
 
@@ -158,6 +164,7 @@ async function load() {
       : `<td class="small">${esc(x.owner_department ?? "-")}${x.signer ? `<div class="muted">ลงนาม: ${esc(x.signer)}</div>` : ""}</td><td>${slaCell(x)}</td>`}
     <td class="small">${LETTER_STATUS[x.status] ?? esc(x.status)}</td></tr>`).join("");
   $("#empty").textContent = r.items.length ? "" : "ไม่มีรายการ";
+  labelTable($("#regTable"));
 }
 
 // ---------- แบบลงทะเบียน ----------
@@ -173,9 +180,32 @@ function openForm(direction, prefill = {}) {
   $("#replaceNote").innerHTML = replacesId ? `<div class="notice warn">ลงทะเบียนฉบับแก้ไขแทนเลข ${esc(prefill.replaces_label)} ที่ยกเลิกแล้ว</div>` : "";
   for (const [k, v] of Object.entries(prefill)) if (f.elements.namedItem(k) && v != null) f.elements.namedItem(k).value = v;
   $("#formErr").textContent = "";
-  secrecyChanged();
+  $("#pasteText").value = ""; $("#pasteMsg").textContent = "";
+  secrecyChanged(); speedChanged();
   $("#formDlg").showModal();
 }
+function speedChanged() {
+  const f = $("#form");
+  const need = f.dataset.dir === "in" && $("#fSpeed").value === "most_urgent";
+  f.elements.doc_no.required = need;
+  $("#docNoHint").innerHTML = need ? `<span class="req">* จำเป็นสำหรับหนังสือด่วนที่สุด</span>` : f.dataset.dir === "out" ? "(ว่างไว้ = ใช้รหัสหนังสือของโรงเรียนต่อด้วยเลขทะเบียนส่ง)" : "";
+}
+$("#fSpeed").onchange = speedChanged;
+const FOUND_TH = { doc_no: "ที่", doc_date: "ลงวันที่", subject: "เรื่อง", from_org: "จาก", to_org: "เรียน", speed_class: "ชั้นความเร็ว", secrecy: "ชั้นความลับ", external_deadline: "กำหนดส่ง" };
+$("#pasteBtn").onclick = async () => {
+  const text = $("#pasteText").value.trim();
+  if (!text) return ($("#pasteMsg").textContent = "กรุณาวางข้อความก่อน");
+  try {
+    const r = await api("/api/exchange/parse", { method: "POST", body: { text } });
+    const f = $("#form");
+    for (const k of ["doc_no", "doc_date", "subject", "from_org", "external_deadline", "speed_class", "secrecy"]) if (r[k]) f.elements.namedItem(k).value = r[k];
+    if (!f.elements.channel.value || f.elements.channel.value === "paper") f.elements.channel.value = "amss";
+    secrecyChanged(); speedChanged();
+    $("#pasteMsg").innerHTML = r.found.length ? `✓ กรอกให้แล้ว: ${r.found.map((k) => FOUND_TH[k]).join(" · ")} — โปรดตรวจทาน` : "ไม่พบข้อมูลที่แยกได้ กรุณากรอกเอง";
+    if (r.duplicate_of) $("#pasteMsg").innerHTML += ` <span class="tag late">หนังสือนี้ลงรับแล้ว เลข ${esc(r.duplicate_of.reg)}</span>`;
+    track("paste_parse", String(r.found.length));
+  } catch (e) { $("#pasteMsg").textContent = e.message; }
+};
 function secrecyChanged() {
   const v = $("#fSecrecy").value;
   $("#topSecretNote").classList.toggle("hidden", v !== "top_secret");
@@ -194,7 +224,8 @@ $("#form").onsubmit = async (e) => {
   try {
     const r = await api("/api/letters", { method: "POST", body: data });
     $("#formDlg").close();
-    if (r.duplicate) alert(`หนังสือฉบับนี้ลงทะเบียนไว้แล้ว ใช้เลขรับเดิม ${regNo(r.letter)} (ระบบบันทึกการรับซ้ำไว้ในปูมบันทึก ไม่สร้างงานซ้ำ)`);
+    if (r.duplicate) await alertBox(`หนังสือฉบับนี้ลงทะเบียนไว้แล้ว ใช้เลขรับเดิม <b>${regNo(r.letter)}</b> ระบบบันทึกการรับซ้ำไว้ในปูมบันทึก ไม่สร้างงานซ้ำ`, "หนังสือซ้ำ");
+    else toast(`ออกเลข ${regNo(r.letter)} แล้ว`);
     dir = r.letter.direction; view = "open";
     await Promise.all([load(), loadSummary()]);
     openDetail(r.letter.id);
@@ -318,8 +349,49 @@ $("#dirTabs").onclick = (e) => { const b = e.target.closest("button[data-dir]");
 $("#viewTabs").onclick = (e) => { const b = e.target.closest("button[data-view]"); if (b) { view = b.dataset.view; load(); } };
 $("#tbody").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openDetail(Number(tr.dataset.id)); };
 let qt; $("#q").oninput = () => { clearTimeout(qt); qt = setTimeout(load, 300); };
-$("#print").onclick = () => print();
-init().catch((e) => alert(e.message));
+$("#print").onclick = () => { track("print"); print(); };
+// ---------- แลกเปลี่ยนข้อมูล ----------
+$("#btnExchange").onclick = () => {
+  const year = new Date().getFullYear() + 543;
+  modal({
+    title: "⇅ แลกเปลี่ยนข้อมูลทะเบียนหนังสือ",
+    wide: true,
+    html: `<p class="small muted" style="margin-top:0">ใช้รหัสชั้นความเร็ว/ชั้นความลับชุดเดียวกับ <b>E-Saraban หลักของโรงเรียน</b> และคอลัมน์ทะเบียนตาม<b>แบบท้ายระเบียบงานสารบรรณ</b>
+      จึงนำไปใช้ต่อใน Google Sheets หรือระบบอื่นได้ทันทีโดยไม่ต้องแปลงข้อมูล · หนังสือที่มีชั้นความลับจะไม่ส่งเนื้อหาออกนอกระบบ</p>
+      <h3>ส่งออก</h3>
+      <div class="actions" style="margin-top:0">
+        <a class="btn" href="/api/exchange/register.csv?dir=in&year=${year}" data-t="export_csv">📥 ทะเบียนหนังสือรับ ${year} (CSV)</a>
+        <a class="btn" href="/api/exchange/register.csv?dir=out&year=${year}" data-t="export_csv">📤 ทะเบียนหนังสือส่ง ${year} (CSV)</a>
+        <a class="btn" href="/api/exchange/letters" target="_blank" rel="noopener" data-t="export_csv">{ } ข้อมูลรูปแบบแลกเปลี่ยน (JSON)</a>
+      </div>
+      <h3>นำเข้า</h3>
+      <p class="small muted">ไฟล์ JSON รูปแบบ pwk-saraban-exchange/1 จาก E-Saraban หลัก หรือ CSV ที่มีคอลัมน์ เลขทะเบียนรับ, ที่, ลงวันที่, จาก, ถึง, เรื่อง
+        ระบบตรวจหนังสือซ้ำจากเลขที่หนังสือ+ลงวันที่ และรหัสอ้างอิงต้นทางให้อัตโนมัติ</p>
+      <input type="file" id="impFile" accept=".json,.csv,application/json,text/csv">`,
+    actions: [{ label: "ปิด", value: null }, { label: "นำเข้าไฟล์", cls: "primary", value: (dlg) => dlg._result,
+      validate: async (dlg) => {
+        const file = dlg.querySelector("#impFile").files[0];
+        if (!file) return "กรุณาเลือกไฟล์";
+        const text = await file.text();
+        let payload;
+        if (/\.json$/i.test(file.name)) {
+          try { const j = JSON.parse(text); payload = { items: Array.isArray(j) ? j : j.items }; } catch { return "ไฟล์ JSON ไม่ถูกต้อง"; }
+        } else payload = { csv: text };
+        try {
+          dlg._result = await api("/api/exchange/letters", { method: "POST", body: payload });
+          track("import_done", String(dlg._result.created));
+        } catch (e) { return e.message; }
+        return "";
+      } }],
+    onOpen(dlg) { dlg.querySelectorAll("[data-t]").forEach((a) => a.addEventListener("click", () => track("export_csv"))); },
+  }).then(async (r) => {
+    if (!r) return;
+    await Promise.all([load(), loadSummary()]);
+    alertBox(`นำเข้าใหม่ <b>${r.created}</b> ฉบับ · ซ้ำ (ข้าม) <b>${r.duplicate}</b> ฉบับ${r.failed.length
+      ? ` · ไม่สำเร็จ ${r.failed.length} ฉบับ<ul class="small">${r.failed.map((f) => `<li>แถว ${f.index} ${esc(f.title)}: ${esc(f.error)}</li>`).join("")}</ul>` : ""}`, "ผลการนำเข้า");
+  });
+};
+init().catch((e) => alertBox(e.message));
 </script>
 </body>
 </html>

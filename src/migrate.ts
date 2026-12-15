@@ -5,12 +5,14 @@ import m0001 from "../migrations/0001_init.sql";
 import m0002 from "../migrations/0002_archive.sql";
 import m0003 from "../migrations/0003_formal_fields.sql";
 import m0004 from "../migrations/0004_saraban_register.sql";
+import m0005 from "../migrations/0005_contacts_interop_usage.sql";
 
 const MIGRATIONS: [string, string][] = [
   ["0001_init.sql", m0001],
   ["0002_archive.sql", m0002],
   ["0003_formal_fields.sql", m0003],
   ["0004_saraban_register.sql", m0004],
+  ["0005_contacts_interop_usage.sql", m0005],
 ];
 
 let done: Promise<void> | null = null;

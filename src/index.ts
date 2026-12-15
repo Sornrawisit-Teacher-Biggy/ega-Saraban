@@ -1,16 +1,19 @@
 // ระบบคัดกรองคำขอใช้งานเจ้าหน้าที่กลุ่มบริหารทั่วไป — Cloudflare Worker + D1
-import { screenRequest, type KbDoc } from "./ai.ts";
+import { screenRequest } from "./ai.ts";
 import { DEFAULT_KB } from "./kb-default.ts";
 import { ensureSchema } from "./migrate.ts";
 import { buildReport } from "./reports.ts";
 import { buildDashboard } from "./dashboard.ts";
-import { SPEED_CLASSES, TASK_TYPES, type ScreenInput, type SpeedClass } from "./rules.ts";
+import { SPEED_CLASSES, TASK_TYPES } from "./rules.ts";
 import { bkkDate, bkkLocalToIso, bkkMidnight, hashPin, nowIso, randomToken, timingSafeEqual, type Period } from "./util.ts";
 import { body, getSettings, HttpError, int, json, requireStaff, str, currentStaff, type Role, type StaffUser } from "./http.ts";
 import { handleLetters } from "./letters.ts";
 import { ensureManualKb } from "./kb-manual.ts";
 import { CHANNELS, SECRECY } from "./saraban.ts";
 import { DIVISIONS, OTHER_CODES, SLA_LEVELS, SOPS } from "./sop.ts";
+import { activeKb, createRequest, logEvent, prepareRequest, REQUEST_SELECT, routeOf, screen } from "./requests.ts";
+import { handleExchange } from "./interop.ts";
+import { CONTACT_CHANNELS, handleContacts, recordUsage } from "./contacts.ts";
 
 export interface Env {
   DB: D1Database;
@@ -33,15 +36,6 @@ async function requireRequester(req: Request, db: D1Database) {
   return r;
 }
 
-async function logEvent(db: D1Database, requestId: number, actor: string, action: string, note?: string) {
-  await db.prepare("INSERT INTO request_events (request_id, actor, action, note) VALUES (?,?,?,?)").bind(requestId, actor, action, note ?? null).run();
-}
-
-async function activeKb(db: D1Database): Promise<KbDoc[]> {
-  const { results } = await db.prepare("SELECT title, category, content FROM kb_docs WHERE active=1 ORDER BY id").all<KbDoc>();
-  return results;
-}
-
 async function todayLoad(db: D1Database, userCapacity: number) {
   const start = bkkMidnight(bkkDate()).toISOString();
   const row = await db
@@ -51,14 +45,6 @@ async function todayLoad(db: D1Database, userCapacity: number) {
     .first<{ minutes: number; n: number }>();
   return { minutes: row?.minutes ?? 0, count: row?.n ?? 0, capacity: userCapacity };
 }
-
-const REQUEST_SELECT = `SELECT rq.*, p.full_name AS requester_name, p.position AS requester_position, p.phone AS requester_phone,
-  dr.name AS requester_department, df.name AS for_department, u.display_name AS decision_by_name, a.display_name AS assigned_name
-  FROM requests rq JOIN requesters p ON p.id=rq.requester_id
-  LEFT JOIN departments dr ON dr.id=rq.requester_department_id
-  LEFT JOIN departments df ON df.id=rq.for_department_id
-  LEFT JOIN staff_users u ON u.id=rq.decision_by
-  LEFT JOIN staff_users a ON a.id=rq.assigned_to`;
 
 const DEFAULT_ARCHIVE_URL = "https://drive.google.com/drive/folders/1yzHqxR3NK_3XuRhqibGGm5-kubrVAx8L";
 
@@ -91,6 +77,15 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     if (r) return r;
   }
 
+  if (p.startsWith("/api/exchange/")) {
+    const r = await handleExchange(req, db, url, p, env.SCHOOL_NAME ?? "");
+    if (r) return r;
+  }
+  if (p.startsWith("/api/contacts") || p.startsWith("/api/usage")) {
+    const r = await handleContacts(req, env, url, p);
+    if (r) return r;
+  }
+
   // ---------- สาธารณะ ----------
   if (p === "/api/meta" && method === "GET") {
     const [{ results: departments }, settings, staffCount] = await Promise.all([
@@ -109,6 +104,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       divisions: DIVISIONS,
       other_codes: OTHER_CODES,
       sla_levels: SLA_LEVELS,
+      contact_channels: CONTACT_CHANNELS,
       min_lead_hours: Number(settings.min_lead_hours ?? 24),
       setup_needed: (staffCount?.n ?? 0) === 0 && !(await ensureBootstrap(db, env)),
       ai_enabled: Boolean(env.ANTHROPIC_API_KEY),
@@ -135,70 +131,46 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (p === "/api/requests" && method === "POST") {
     const who = await requireRequester(req, db);
-    const b = await body(req);
-    const title = str(b.title, 200);
-    const detail = str(b.detail, 3000);
-    const task_type = str(b.task_type, 40);
-    const for_department_id = int(b.for_department_id);
-    const due_at = bkkLocalToIso(str(b.due_at, 20));
-    if (!title || !TASK_TYPES.some((t) => t.key === task_type) || !for_department_id || !due_at)
-      throw new HttpError(400, "กรุณากรอกข้อมูลที่มีเครื่องหมาย * ให้ครบถ้วน ได้แก่ ประเภทงาน เรื่อง กลุ่มงานเจ้าของเรื่อง และกำหนดวันเวลาที่ต้องการรับงาน");
-    if (b.certified !== true && b.certified !== "on" && b.certified !== "1")
-      throw new HttpError(400, "กรุณาให้คำรับรองว่าข้อมูลถูกต้องและเป็นงานในหน้าที่ราชการก่อนยื่นคำขอ");
-    const speed_class = (SPEED_CLASSES.some((s) => s.key === b.speed_class) ? b.speed_class : "normal") as SpeedClass;
-    const ordered_by = str(b.ordered_by, 120);
-    const quantity_unit = str(b.quantity_unit, 30);
-    const ordered_at = nowIso();
-    const lead_hours = (Date.parse(due_at) - Date.parse(ordered_at)) / 3_600_000;
-    if (lead_hours < 0) throw new HttpError(400, "กำหนดวันเวลาที่ต้องการรับงานต้องเป็นเวลาภายหลังการยื่นคำขอ");
+    return json(await createRequest(db, env, who, await body(req)), 201);
+  }
 
-    const settings = await getSettings(db);
-    const minLead = Number(settings.min_lead_hours ?? 24);
-    const forDept = await db.prepare("SELECT name FROM departments WHERE id=?").bind(for_department_id).first<{ name: string }>();
-    if (!forDept) throw new HttpError(400, "ไม่พบกลุ่มงานที่ระบุ");
-    const quantity = int(b.quantity);
+  // วิเคราะห์คำขอล่วงหน้า (ยังไม่บันทึก): ให้ผู้ยื่นเห็นว่างานนี้ควรเป็นของใคร/ฝ่ายใด ก่อนตัดสินใจยื่น
+  if (p === "/api/precheck" && method === "POST") {
+    const who = await requireRequester(req, db);
+    const recent = await db.prepare("SELECT COUNT(*) AS n FROM usage_events WHERE event='precheck' AND sid=? AND at > ?")
+      .bind(`r${who.id}`, new Date(Date.now() - 3600_000).toISOString()).first<{ n: number }>();
+    if ((recent?.n ?? 0) >= 20) throw new HttpError(429, "ใช้การวิเคราะห์ล่วงหน้าครบ 20 ครั้งต่อชั่วโมงแล้ว กรุณายื่นคำขอได้เลย");
+    const r = await prepareRequest(db, who, await body(req));
+    const ai = await screen(db, env, r.input);
+    await db.prepare("INSERT INTO usage_events (sid, page, event, meta) VALUES (?, 'request', 'precheck', ?)").bind(`r${who.id}`, ai.source).run();
+    return json({
+      relevance: ai.relevance, priority: ai.priority, reason: ai.reason, advice: ai.advice, suggested_owner: ai.suggested_owner,
+      est_minutes: ai.est_minutes, sop_code: ai.sop_code, sla_level: ai.sla_level, source: ai.source,
+      is_rush: r.lead_hours < r.minLead, route: routeOf(ai.sop_code, r.settings.division_owners),
+    });
+  }
 
-    const input: ScreenInput = {
-      title, detail, taskType: task_type, quantity, quantityUnit: quantity_unit, speedClass: speed_class, orderedBy: ordered_by,
-      forDepartment: forDept.name,
-      requesterDepartment: who.department_name ?? "",
-      requesterPosition: who.position ?? "",
-      leadHours: lead_hours, minLeadHours: minLead,
-      dueAtText: new Date(Date.parse(due_at) + 7 * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " น.",
-    };
-    const ai = await screenRequest(input, await activeKb(db), env.ANTHROPIC_API_KEY, env.CLAUDE_MODEL || "claude-opus-5-5", env.ANTHROPIC_BASE_URL);
+  // สถิติสาธารณะ (ไม่มีข้อมูลบุคคล): แสดงความโปร่งใสของคิวงานบนหน้าแรก
+  if (p === "/api/public/stats" && method === "GET") {
+    const monthStart = bkkMidnight(bkkDate().slice(0, 8) + "01").toISOString();
+    const row = await db.prepare(`SELECT
+        SUM(CASE WHEN status IN ('pending','accepted','in_progress') THEN 1 ELSE 0 END) AS open_n,
+        SUM(CASE WHEN ordered_at >= ?1 THEN 1 ELSE 0 END) AS month_n,
+        SUM(CASE WHEN ordered_at >= ?1 AND channel='web' THEN 1 ELSE 0 END) AS month_web,
+        SUM(CASE WHEN completed_at >= ?1 THEN 1 ELSE 0 END) AS done_n,
+        SUM(CASE WHEN completed_at >= ?1 AND completed_at <= due_at THEN 1 ELSE 0 END) AS done_on_time
+      FROM requests`).bind(monthStart).first<Record<string, number>>();
+    const n = (k: string) => Number(row?.[k] ?? 0);
+    return json({
+      open: n("open_n"), month: n("month_n"), month_web: n("month_web"), done: n("done_n"),
+      on_time_pct: n("done_n") ? Math.round((100 * n("done_on_time")) / n("done_n")) : null,
+    }, 200, { "cache-control": "public, max-age=60" });
+  }
 
-    const is_rush = lead_hours < minLead ? 1 : 0;
-    const needs_head =
-      (ai.relevance === "out_of_scope" && settings.require_head_for_out_of_scope !== "0") ||
-      // งานในขอบข่ายที่ด่วนจริง (เช่น หนังสือด่วนที่สุดจากต้นสังกัด) เจ้าหน้าที่ทำได้ทันที ไม่ต้องรออนุมัติ
-      (is_rush === 1 && ai.relevance !== "in_scope" && settings.require_head_for_rush !== "0") ? 1 : 0;
-
-    const yearBE = Number(bkkDate().slice(0, 4)) + 543;
-    const countRow = await db.prepare("SELECT COUNT(*) AS n FROM requests WHERE code LIKE ?").bind(`GA${yearBE}-%`).first<{ n: number }>();
-    let seq = (countRow?.n ?? 0) + 1;
-    let id: number | undefined;
-    for (let attempt = 0; attempt < 5 && id === undefined; attempt++, seq++) {
-      const code = `GA${yearBE}-${String(seq).padStart(4, "0")}`;
-      try {
-        const res = await db
-          .prepare(`INSERT INTO requests (code, requester_id, requester_department_id, for_department_id, task_type, title, detail, quantity, doc_link,
-                    ordered_at, due_at, lead_hours, is_rush, ai_relevance, ai_relevance_score, ai_priority, ai_category, ai_reason, ai_references,
-                    ai_suggested_owner, ai_est_minutes, ai_advice, ai_source, needs_head_approval, speed_class, ordered_by, quantity_unit, certified, ai_sop_code, ai_sla_level)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?) RETURNING id`)
-          .bind(code, who.id, who.department_id, for_department_id, task_type, title, detail, quantity, str(b.doc_link, 500),
-            ordered_at, due_at, lead_hours, is_rush, ai.relevance, ai.relevance_score, ai.priority, ai.category, ai.reason,
-            JSON.stringify(ai.references), ai.suggested_owner, ai.est_minutes, ai.advice, ai.source, needs_head, speed_class, ordered_by || null, quantity_unit || null, ai.sop_code, ai.sla_level)
-          .first<{ id: number }>();
-        id = res?.id;
-      } catch (e) {
-        if (!String(e).includes("UNIQUE")) throw e;
-      }
-    }
-    if (id === undefined) throw new HttpError(500, "ไม่สามารถออกเลขที่คำขอได้ กรุณาดำเนินการใหม่อีกครั้ง");
-    await logEvent(db, id, who.full_name, "submitted", ai.error ? `คัดกรองด้วยกฎสำรอง (${ai.error})` : `คัดกรองโดย ${ai.source}`);
-    const row = await db.prepare(`${REQUEST_SELECT} WHERE rq.id=?`).bind(id).first();
-    return json(row, 201);
+  // สถิติการใช้งาน (หลังบ้าน): บันทึกเหตุการณ์ใช้งานแบบไม่ระบุตัวตน
+  if (p === "/api/t" && method === "POST") {
+    await recordUsage(db, await body(req));
+    return new Response(null, { status: 204 });
   }
 
   if (p === "/api/my-requests" && method === "GET") {
@@ -289,10 +261,11 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   m = /^\/api\/requests\/(\d+)$/.exec(p);
   if (m && method === "GET") {
     await requireStaff(req, db);
-    const row = await db.prepare(`${REQUEST_SELECT} WHERE rq.id=?`).bind(Number(m[1])).first();
+    const row = await db.prepare(`${REQUEST_SELECT} WHERE rq.id=?`).bind(Number(m[1])).first<Record<string, unknown>>();
     if (!row) throw new HttpError(404, "ไม่พบคำขอที่ระบุ");
     const { results: events } = await db.prepare("SELECT * FROM request_events WHERE request_id=? ORDER BY id").bind(Number(m[1])).all();
-    return json({ ...row, events });
+    const settings = await getSettings(db);
+    return json({ ...row, events, route: routeOf(row.ai_sop_code as string, settings.division_owners) });
   }
 
   m = /^\/api\/requests\/(\d+)\/action$/.exec(p);
@@ -398,7 +371,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       .bind(bkkMidnight(from).toISOString(), bkkMidnight(to).toISOString()).all<Record<string, unknown>>();
     const cols = ["code", "ordered_at", "due_at", "lead_hours", "requester_name", "requester_position", "requester_department", "for_department",
       "task_type", "speed_class", "ordered_by", "title", "detail", "quantity", "quantity_unit", "ai_relevance", "ai_relevance_score", "ai_priority", "ai_category", "ai_reason", "ai_suggested_owner",
-      "ai_est_minutes", "ai_sop_code", "ai_sla_level", "ai_source", "is_rush", "needs_head_approval", "status", "decision_by_name", "decision_note", "completed_at", "actual_minutes"];
+      "ai_est_minutes", "ai_sop_code", "ai_sla_level", "ai_source", "channel", "ref_doc_no", "recorded_by_name", "is_rush", "needs_head_approval", "status", "decision_by_name", "decision_note", "completed_at", "actual_minutes"];
     const esc = (v: unknown) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const csv = "﻿" + [cols.join(","), ...results.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n");
     return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="requests-${from}-${to}.csv"` } });
@@ -467,7 +440,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (p === "/api/settings" && method === "GET") {
     await requireStaff(req, db, ["head", "admin"]);
-    return json(await getSettings(db));
+    const { exchange_key_hash, ...rest } = await getSettings(db);
+    return json({ ...rest, exchange_key_set: Boolean(exchange_key_hash) });
   }
   if (p === "/api/settings" && method === "POST") {
     await requireStaff(req, db, ["head", "admin"]);
@@ -490,8 +464,15 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       if (days.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d))) throw new HttpError(400, "วันหยุดต้องอยู่ในรูปแบบ ปปปป-ดด-วว (ค.ศ.) คั่นด้วยจุลภาค");
       stmts.push(upsert("holidays", days.join(",")));
     }
+    // ผู้รับผิดชอบแต่ละฝ่าย (ให้ระบบแนะนำ "ควรเป็นใคร") บรรทัดละ เลขฝ่าย=ชื่อ
+    if (typeof b.division_owners === "string") {
+      const lines = str(b.division_owners, 2000).split(/\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.some((l) => !/^[1-5]\s*=\s*\S/.test(l))) throw new HttpError(400, "ผู้รับผิดชอบรายฝ่ายต้องอยู่ในรูปแบบ เลขฝ่าย=ชื่อ เช่น 1=นางสาว ก");
+      stmts.push(upsert("division_owners", lines.join("\n")));
+    }
     if (stmts.length) await db.batch(stmts);
-    return json(await getSettings(db));
+    const { exchange_key_hash, ...rest } = await getSettings(db);
+    return json({ ...rest, exchange_key_set: Boolean(exchange_key_hash) });
   }
   if (p === "/api/departments" && method === "POST") {
     await requireStaff(req, db, ["head", "admin"]);
@@ -514,7 +495,9 @@ export default {
     // ป้องกัน CSRF: คำขอที่เปลี่ยนข้อมูลต้องมาจาก origin เดียวกัน
     if (req.method !== "GET") {
       const origin = req.headers.get("origin");
-      if (origin && origin !== url.origin) return json({ error: "origin ไม่ถูกต้อง" }, 403);
+      // ยกเว้นระบบภายนอกที่เชื่อมต่อด้วยกุญแจ API (ตรวจกุญแจใน handleExchange)
+      const apiClient = url.pathname.startsWith("/api/exchange/") && req.headers.has("x-api-key");
+      if (origin && origin !== url.origin && !apiClient) return json({ error: "origin ไม่ถูกต้อง" }, 403);
     }
     try {
       await ensureSchema(env.DB);

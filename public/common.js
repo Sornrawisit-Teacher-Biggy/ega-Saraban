@@ -101,6 +101,7 @@ const PAGES = {
   request: { icon: "📝", label: "ยื่นคำขอ" },
   dashboard: { icon: "🏠", label: "แดชบอร์ด", href: "/dashboard.html" },
   register: { icon: "📨", label: "ทะเบียนหนังสือ", href: "/register.html" },
+  contacts: { icon: "🤝", label: "ติดต่อประสานงาน", href: "/contacts.html" },
   staff: { icon: "📋", label: "คำขอรับบริการ", href: "/staff.html" },
   archive: { icon: "🗂️", label: "คลังเอกสาร", href: "/archive.html" },
   reports: { icon: "📊", label: "รายงานผล", href: "/reports.html" },
@@ -109,6 +110,8 @@ const PAGES = {
 
 /** แบนเนอร์มาตรฐาน PWK (เหมือนระบบแจ้งซ่อม) + หัวเรื่องระบบ + แถบเมนู + แบนเนอร์ล่าง */
 export function header(active) {
+  PAGE = active;
+  track("page_view");
   const head = document.createElement("div");
   head.className = "pwk-top";
   const navItems = active === "request"
@@ -190,3 +193,72 @@ export function enableTips(root) {
   });
   root.addEventListener("mouseleave", () => tipEl.classList.add("hidden"));
 }
+
+// ───── สถิติการใช้งาน (ไม่ระบุตัวตน: sid เป็นเลขสุ่มต่อแท็บ) ─────
+let PAGE = "request";
+const SID = (() => { try { return (sessionStorage.sid ||= Math.random().toString(36).slice(2, 12)); } catch { return ""; } })();
+export const device = () => (innerWidth < 640 ? "mobile" : innerWidth < 1024 ? "tablet" : "desktop");
+export function track(event, meta = "", ms) {
+  try {
+    const data = JSON.stringify({ sid: SID, page: PAGE, event, device: device(), meta: String(meta).slice(0, 60), ms });
+    if (!navigator.sendBeacon?.("/api/t", new Blob([data], { type: "application/json" })))
+      fetch("/api/t", { method: "POST", body: data, headers: { "content-type": "application/json" }, keepalive: true }).catch(() => {});
+  } catch { /* ไม่กระทบการใช้งาน */ }
+}
+
+// ───── กล่องโต้ตอบ (ป๊อปอัพ) ใช้แทน alert/confirm ─────
+/**
+ * modal({ title, html, actions:[{label, value, cls}], wide, onOpen(el, close) }) → Promise<value|null>
+ * action ที่มี validate(el) คืนข้อความผิดพลาดได้ (ไม่ปิดกล่อง)
+ */
+export function modal({ title = "", html = "", actions = [{ label: "ปิด", value: null }], wide = false, onOpen } = {}) {
+  return new Promise((resolve) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = "pop" + (wide ? " wide" : "");
+    dlg.innerHTML = `<div class="dhead"><h2 style="margin:0">${title}</h2><button class="x" aria-label="ปิด" value="">✕</button></div>
+      <div class="dbody">${html}<div class="error" data-err></div></div>
+      <div class="dfoot">${actions.map((a, i) => `<button data-i="${i}" class="${a.cls ?? ""}">${a.label}</button>`).join("")}</div>`;
+    document.body.append(dlg);
+    let done = false;
+    const close = (v) => { if (done) return; done = true; dlg.close(); dlg.remove(); resolve(v); };
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(null); });
+    dlg.querySelector(".x").onclick = () => close(null);
+    dlg.querySelector(".dfoot").addEventListener("click", async (e) => {
+      const i = e.target.closest("button")?.dataset.i;
+      if (i === undefined) return;
+      const a = actions[Number(i)];
+      if (a.validate) {
+        const err = await a.validate(dlg);
+        if (err) { dlg.querySelector("[data-err]").textContent = err; return; }
+      }
+      close(typeof a.value === "function" ? a.value(dlg) : a.value);
+    });
+    dlg.showModal();
+    onOpen?.(dlg, close);
+  });
+}
+export const alertBox = (message, title = "แจ้งเพื่อทราบ") => modal({ title, html: `<p style="margin:0">${message}</p>`, actions: [{ label: "รับทราบ", value: true, cls: "primary" }] });
+export const confirmBox = (message, { title = "ยืนยันการดำเนินการ", ok = "ยืนยัน", danger = false } = {}) =>
+  modal({ title, html: `<p style="margin:0">${message}</p>`, actions: [{ label: "ยกเลิก", value: false }, { label: ok, value: true, cls: danger ? "primary danger-fill" : "primary" }] });
+
+let toastEl;
+export function toast(message, ms = 2600) {
+  toastEl ??= Object.assign(document.createElement("div"), { className: "toast", role: "status" });
+  document.body.append(toastEl);
+  toastEl.textContent = message;
+  toastEl.classList.add("show");
+  clearTimeout(toastEl._t);
+  toastEl._t = setTimeout(() => toastEl.classList.remove("show"), ms);
+}
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast("คัดลอกแล้ว"); return true; }
+  catch { await modal({ title: "คัดลอกข้อความ", html: `<textarea style="min-height:200px" readonly>${esc(text)}</textarea><p class="small muted">กดค้างเพื่อเลือกทั้งหมด แล้วคัดลอก</p>` }); return false; }
+}
+
+/** ใส่ป้ายหัวคอลัมน์ให้ทุกช่องของตาราง .rtable (แสดงเป็นการ์ดบนมือถือ) */
+export function labelTable(table) {
+  const heads = [...table.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+  for (const tr of table.querySelectorAll("tbody tr")) [...tr.children].forEach((td, i) => { if (heads[i]) td.dataset.label = heads[i]; });
+}
+
+export const REQ_CHANNEL = { web: "🌐 ยื่นผ่านระบบ", verbal: "🗣️ สั่งด้วยวาจา", phone: "📞 โทรศัพท์", line: "💬 LINE", walk_in: "🚶 มาติดต่อ" };
