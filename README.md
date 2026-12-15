@@ -45,34 +45,34 @@ cp .dev.vars.example .dev.vars   # ใส่ ADMIN_PASSWORD และ ANTHROPIC_
 ```
 
 ```bash
-npm run db:migrate:local
-```
-
-```bash
 npm run dev
 ```
 
 เปิด http://localhost:8787/staff.html แล้วเข้าด้วยรหัสผ่านใน `ADMIN_PASSWORD`
 
-## ติดตั้งจริงบน Cloudflare (อัตโนมัติผ่าน GitHub Actions)
+## ติดตั้งจริงบน Cloudflare (จากหน้า Dashboard)
 
-ไฟล์ `.github/workflows/deploy.yml` จะ deploy ขึ้นบัญชี Cloudflare `936fcd93f5b9989c76dc45e24cee98cf`
-ทุกครั้งที่ push (หรือกดรันเองที่แท็บ Actions) โดยสร้างฐานข้อมูล D1, ปรับโครงสร้างตาราง และ deploy ให้เอง
+ไม่ต้องใช้ token หรือ GitHub secrets: ฐานข้อมูล D1 ถูกสร้างอัตโนมัติตอน deploy และตารางถูกสร้างเองเมื่อ Worker ทำงานครั้งแรก
 
-ตั้งค่าครั้งเดียว ที่ GitHub repo → Settings → Secrets and variables → Actions → New repository secret:
+1. เปิด https://dash.cloudflare.com/936fcd93f5b9989c76dc45e24cee98cf/workers-and-pages → **Create** → แท็บ Workers → **Import a repository**
+2. เชื่อม GitHub แล้วเลือก repo `Sornrawisit-Teacher-Biggy/ega-Saraban`
+3. ตั้งค่า build:
+   - Project name: `ega-saraban` (ต้องตรงกับ `name` ใน `wrangler.jsonc`)
+   - Branch: `claude/epic-allen-2hh4fp` (หรือ `main` ถ้ารวมโค้ดแล้ว)
+   - Build command: เว้นว่าง · Deploy command: `npx wrangler deploy`
+4. กด **Create and deploy** แล้วรอจนสำเร็จ
+5. ไปที่ Worker `ega-saraban` → **Settings → Variables and Secrets** → Add:
+   - `ADMIN_PASSWORD` (ชนิด Secret) = รหัสผ่านของเจ้าหน้าที่สำนักงาน
+   - `ANTHROPIC_API_KEY` (ชนิด Secret, ไม่บังคับ) = เปิดการคัดกรองด้วย AI
+6. เปิด `https://ega-saraban.<subdomain>.workers.dev/staff.html` แล้วเข้าด้วยรหัสผ่าน
 
-| Secret | ค่า |
-|---|---|
-| `CLOUDFLARE_API_TOKEN` | สร้างที่ Cloudflare → My Profile → API Tokens → Create Token → เทมเพลต "Edit Cloudflare Workers" แล้วเพิ่มสิทธิ์ Account › D1 › Edit |
-| `ADMIN_PASSWORD` | รหัสผ่านของเจ้าหน้าที่สำนักงาน (บัญชี `admin` สร้างให้อัตโนมัติเมื่อเปิดระบบครั้งแรก) |
-| `ANTHROPIC_API_KEY` | (ไม่บังคับ) เปิดการคัดกรองด้วย AI |
-
-จากนั้นไปแท็บ Actions → "Deploy to Cloudflare" → Run workflow
-ระบบจะอยู่ที่ `https://ega-saraban.<subdomain>.workers.dev`
+ทุกครั้งที่ push ขึ้น branch ที่เลือก Cloudflare จะ deploy ใหม่ให้อัตโนมัติ
 
 - หน้า `/` สำหรับครู/ผู้บริหารส่งคำขอ (ไม่เห็นเมนูจัดการ)
 - `/staff.html` เจ้าหน้าที่เข้าด้วยรหัสผ่านอย่างเดียว → คิวงาน, คลังเอกสาร, รายงาน, ตั้งค่า
 - หลังเข้าใช้ครั้งแรก ควรวางคู่มือปฏิบัติงาน/คำสั่งมอบหมายงานจริงในฐานความรู้ และแก้ `SCHOOL_NAME` ใน `wrangler.jsonc`
+
+ทางเลือกสำรอง: `.github/workflows/deploy.yml` (กดรันเองที่แท็บ Actions ต้องตั้ง secrets `CLOUDFLARE_API_TOKEN`, `ADMIN_PASSWORD`)
 
 ตัวเลือก: ตั้ง `CLAUDE_MODEL` เพื่อเปลี่ยนรุ่นโมเดล และ `ANTHROPIC_BASE_URL` หากต้องการส่งผ่าน Cloudflare AI Gateway
 

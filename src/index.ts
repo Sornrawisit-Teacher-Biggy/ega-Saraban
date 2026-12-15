@@ -1,6 +1,7 @@
 // ระบบคัดกรองคำขอใช้งานเจ้าหน้าที่กลุ่มบริหารทั่วไป — Cloudflare Worker + D1
 import { screenRequest, type KbDoc } from "./ai.ts";
 import { DEFAULT_KB } from "./kb-default.ts";
+import { ensureSchema } from "./migrate.ts";
 import { buildReport } from "./reports.ts";
 import { TASK_TYPES, type ScreenInput } from "./rules.ts";
 import { bkkDate, bkkLocalToIso, bkkMidnight, hashPin, nowIso, randomToken, timingSafeEqual, type Period } from "./util.ts";
@@ -512,6 +513,7 @@ export default {
       if (origin && origin !== url.origin) return json({ error: "origin ไม่ถูกต้อง" }, 403);
     }
     try {
+      await ensureSchema(env.DB);
       return await handleApi(req, env, url);
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);

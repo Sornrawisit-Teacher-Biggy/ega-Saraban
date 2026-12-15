@@ -1,0 +1,35 @@
+// สร้าง/อัปเดตตารางในฐานข้อมูลอัตโนมัติเมื่อ Worker เริ่มทำงาน
+// ใช้ตาราง d1_migrations แบบเดียวกับ `wrangler d1 migrations` จึงใช้ร่วมกันได้
+import { splitSql } from "./split-sql.ts";
+import m0001 from "../migrations/0001_init.sql";
+import m0002 from "../migrations/0002_archive.sql";
+
+const MIGRATIONS: [string, string][] = [
+  ["0001_init.sql", m0001],
+  ["0002_archive.sql", m0002],
+];
+
+let done: Promise<void> | null = null;
+
+export function ensureSchema(db: D1Database): Promise<void> {
+  done ??= run(db).catch((e) => {
+    done = null; // ลองใหม่ในคำขอถัดไป
+    throw e;
+  });
+  return done;
+}
+
+async function run(db: D1Database) {
+  await db
+    .prepare("CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+    .run();
+  const { results } = await db.prepare("SELECT name FROM d1_migrations").all<{ name: string }>();
+  const applied = new Set(results.map((r) => r.name));
+  for (const [name, sql] of MIGRATIONS) {
+    if (applied.has(name)) continue;
+    await db.batch([
+      ...splitSql(sql).map((s) => db.prepare(s)),
+      db.prepare("INSERT OR IGNORE INTO d1_migrations (name) VALUES (?)").bind(name),
+    ]);
+  }
+}
