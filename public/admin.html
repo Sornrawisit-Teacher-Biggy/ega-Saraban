@@ -32,6 +32,7 @@
         <div><label>กำลังงานเจ้าหน้าที่ต่อวัน (นาที)</label><input name="daily_capacity_min" type="number" min="30"></div>
         <div><label>งานนอกขอบข่ายต้องให้หัวหน้าอนุมัติ</label><select name="require_head_for_out_of_scope"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
         <div><label>งานกระชั้นชิดต้องให้หัวหน้าอนุมัติ</label><select name="require_head_for_rush"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
+        <div style="flex:1 1 100%"><label>ลิงก์คลังเอกสาร (โฟลเดอร์ Google Drive)</label><input name="archive_folder_url" type="url" placeholder="https://drive.google.com/drive/folders/..."></div>
         <div style="flex:0 0 auto"><button class="primary">บันทึก</button></div>
       </form>
       <div class="small muted" id="settingsMsg"></div>

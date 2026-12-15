@@ -9,10 +9,11 @@
 <body>
 <main>
   <section class="card hidden" id="loginCard" style="max-width:420px;margin:40px auto">
-    <h2>เข้าสู่ระบบเจ้าหน้าที่ / หัวหน้ากลุ่ม</h2>
+    <h2>เข้าสู่ระบบเจ้าหน้าที่สำนักงาน</h2>
     <form id="loginForm">
-      <label>ชื่อผู้ใช้</label><input name="username" required autocomplete="username">
-      <label>รหัสผ่าน</label><input name="pin" type="password" required autocomplete="current-password">
+      <label>รหัสผ่านผู้ดูแลระบบ</label><input name="pin" type="password" required autocomplete="current-password" autofocus>
+      <details class="small" style="margin-top:8px"><summary>เข้าด้วยบัญชีอื่น</summary>
+        <label>ชื่อผู้ใช้</label><input name="username" value="admin" autocomplete="username"></details>
       <div class="error" id="loginErr"></div>
       <div class="actions"><button class="primary">เข้าสู่ระบบ</button></div>
     </form>
@@ -110,6 +111,7 @@ async function openDetail(id) {
       <dt>ให้กลุ่มงานไหน</dt><dd>${esc(r.for_department || "")}</dd>
       <dt>สั่งเมื่อไหร่</dt><dd>${fmtDT(r.ordered_at)}</dd>
       <dt>เอาเมื่อไหร่</dt><dd>${fmtDT(r.due_at)} <span class="muted">(ล่วงหน้า ${fmtLead(r.lead_hours)})</span> ${r.is_rush ? "⚠️ กระชั้นชิด" : ""}</dd>
+      <dt>คลังเอกสาร</dt><dd><a href="/archive.html?q=${encodeURIComponent(r.title)}" target="_blank">🔎 ค้นหนังสือ/ตัวอย่างที่เกี่ยวข้อง</a></dd>
       ${r.doc_link ? `<dt>ไฟล์</dt><dd><a href="${esc(r.doc_link)}" target="_blank" rel="noopener noreferrer">เปิดลิงก์</a></dd>` : ""}
     </dl>
     <div class="ai-box">
@@ -122,6 +124,7 @@ async function openDetail(id) {
       ${refs.length ? `<div class="small"><b>อ้างอิง:</b> ${refs.map(esc).join(" · ")}</div>` : ""}
       <div class="small muted">ที่มา: ${r.ai_source === "claude" ? "AI (Claude)" : "ระบบกฎพื้นฐาน"}</div>
     </div>
+    ${r.needs_head_approval && r.status === "pending" && isHead ? `<div class="notice warn">🛡️ งานนี้<b>อยู่นอกขอบข่าย/กระชั้นชิด</b> — ไม่จำเป็นต้องรับเอง ใช้ "ส่งต่อ" หรือ "ไม่รับงาน" พร้อมเหตุผลได้ ถ้าจะรับ ต้องระบุในหมายเหตุว่า<b>ใครเป็นผู้อนุมัติ</b> (หัวหน้ากลุ่ม/ผู้บริหาร) เพื่อเก็บเป็นหลักฐาน</div>` : ""}
     ${r.needs_head_approval && r.status === "pending" && !isHead ? `<div class="notice warn">🛡️ คำขอนี้ต้องให้หัวหน้ากลุ่มบริหารทั่วไปอนุมัติก่อน เจ้าหน้าที่ไม่ต้องตัดสินใจเอง สามารถแจ้งผู้ขอว่า "อยู่ระหว่างหัวหน้ากลุ่มพิจารณาในระบบ"</div>` : ""}
     ${r.decision_note ? `<div class="notice"><b>บันทึกการพิจารณา:</b> ${esc(r.decision_note)} <span class="small muted">— ${esc(r.decision_by_name || "")} ${fmtDT(r.decided_at)}</span></div>` : ""}
     <label>หมายเหตุ / เหตุผล <span class="hint">(จำเป็นเมื่อไม่รับหรือส่งต่อ — ผู้ขอจะเห็นข้อความนี้)</span></label>

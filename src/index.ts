@@ -11,6 +11,7 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   CLAUDE_MODEL?: string;
   ANTHROPIC_BASE_URL?: string; // ไม่บังคับ เช่น Cloudflare AI Gateway
+  ADMIN_PASSWORD?: string; // secret: รหัสผ่านบัญชี "admin" (เจ้าหน้าที่สำนักงาน) สร้างอัตโนมัติครั้งแรก
   SCHOOL_NAME?: string;
 }
 
@@ -91,6 +92,26 @@ const REQUEST_SELECT = `SELECT rq.*, p.full_name AS requester_name, p.position A
   LEFT JOIN staff_users u ON u.id=rq.decision_by
   LEFT JOIN staff_users a ON a.id=rq.assigned_to`;
 
+const DEFAULT_ARCHIVE_URL = "https://drive.google.com/drive/folders/1yzHqxR3NK_3XuRhqibGGm5-kubrVAx8L";
+
+/** ถ้ายังไม่มีผู้ใช้และตั้ง ADMIN_PASSWORD ไว้ สร้างบัญชี admin + ฐานความรู้ตั้งต้นให้อัตโนมัติ */
+async function ensureBootstrap(db: D1Database, env: Env): Promise<boolean> {
+  const n = await db.prepare("SELECT COUNT(*) AS n FROM staff_users").first<{ n: number }>();
+  if ((n?.n ?? 0) > 0) return true;
+  if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 6) return false;
+  const salt = randomToken(12);
+  try {
+    await db.batch([
+      db.prepare("INSERT INTO staff_users (username, display_name, role, pin_hash, salt) VALUES ('admin', 'เจ้าหน้าที่สำนักงาน', 'admin', ?, ?)")
+        .bind(await hashPin(env.ADMIN_PASSWORD, salt), salt),
+      ...DEFAULT_KB.map((d) => db.prepare("INSERT INTO kb_docs (title, category, content) VALUES (?,?,?)").bind(d.title, d.category, d.content)),
+    ]);
+  } catch (e) {
+    if (!String(e).includes("UNIQUE")) throw e; // คำขอพร้อมกันสร้างไปแล้ว
+  }
+  return true;
+}
+
 async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   const db = env.DB;
   const p = url.pathname.replace(/\/+$/, "");
@@ -108,7 +129,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       departments,
       task_types: TASK_TYPES.map(({ key, label }) => ({ key, label })),
       min_lead_hours: Number(settings.min_lead_hours ?? 24),
-      setup_needed: (staffCount?.n ?? 0) === 0,
+      setup_needed: (staffCount?.n ?? 0) === 0 && !(await ensureBootstrap(db, env)),
       ai_enabled: Boolean(env.ANTHROPIC_API_KEY),
     });
   }
@@ -230,10 +251,11 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   }
 
   if (p === "/api/login" && method === "POST") {
+    await ensureBootstrap(db, env);
     const b = await body(req);
     const u = await db
       .prepare("SELECT id, pin_hash, salt FROM staff_users WHERE username=? AND active=1")
-      .bind(str(b.username, 40).toLowerCase())
+      .bind((str(b.username, 40) || "admin").toLowerCase())
       .first<{ id: number; pin_hash: string; salt: string }>();
     if (!u || !timingSafeEqual(await hashPin(str(b.pin, 64), u.salt), u.pin_hash)) throw new HttpError(401, "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
     const token = randomToken();
@@ -254,7 +276,9 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (p === "/api/session" && method === "GET") {
     const u = await currentStaff(req, db);
-    return json({ user: u });
+    if (!u) return json({ user: null });
+    const archive = await db.prepare("SELECT value FROM settings WHERE key='archive_folder_url'").first<{ value: string }>();
+    return json({ user: u, archive_url: archive?.value || DEFAULT_ARCHIVE_URL });
   }
 
   // ---------- เจ้าหน้าที่ / หัวหน้ากลุ่ม ----------
@@ -305,6 +329,8 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       case "accept":
         need(["pending"]);
         if (cur.needs_head_approval && !isHead) throw new HttpError(403, "คำขอนี้อยู่นอกขอบข่ายหรือกระชั้นชิด ต้องให้หัวหน้ากลุ่มบริหารทั่วไปอนุมัติก่อน");
+        // เกราะ: งานนอกขอบข่าย/กระชั้นชิด รับได้เมื่อบันทึกว่าใครเป็นผู้อนุมัติ (เก็บเป็นหลักฐาน)
+        if (cur.needs_head_approval && !note) throw new HttpError(400, "งานนี้อยู่นอกขอบข่ายหรือกระชั้นชิด กรุณาระบุในหมายเหตุว่าใครเป็นผู้อนุมัติ (หัวหน้ากลุ่ม/ผู้บริหาร)");
         sql = "UPDATE requests SET status='accepted', decision_by=?, decision_note=?, decided_at=?, assigned_to=COALESCE(?, assigned_to, ?), updated_at=? WHERE id=?";
         args = [u.id, note || null, now, int(b.assigned_to), u.role === "staff" ? u.id : null, now, id];
         break;
@@ -453,8 +479,14 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     await requireStaff(req, db, ["head", "admin"]);
     const b = await body(req);
     const allowed = ["min_lead_hours", "daily_capacity_min", "require_head_for_out_of_scope", "require_head_for_rush"];
+    const archiveUrl = str(b.archive_folder_url, 500);
+    if (archiveUrl && !/^https:\/\/(drive|docs)\.google\.com\//.test(archiveUrl)) throw new HttpError(400, "ลิงก์คลังเอกสารต้องเป็นลิงก์ Google Drive");
+    const extra = archiveUrl
+      ? [db.prepare("INSERT INTO settings (key, value) VALUES ('archive_folder_url', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(archiveUrl)]
+      : [];
     const stmts = allowed.filter((k) => b[k] !== undefined).map((k) =>
       db.prepare("INSERT INTO settings (key, value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(k, String(int(b[k]) ?? 0)));
+    stmts.push(...extra);
     if (stmts.length) await db.batch(stmts);
     return json(await getSettings(db));
   }

@@ -76,13 +76,15 @@ export const statusTag = (s) => (STATUS[s] ? `<span class="tag">${STATUS[s].icon
 export function header(active) {
   const el = document.createElement("header");
   el.className = "top";
-  el.innerHTML = `<div class="brand">ระบบคัดกรองงาน กลุ่มบริหารทั่วไป<small id="schoolName"></small></div>
-  <nav>
-    <a href="/" class="${active === "request" ? "on" : ""}">ส่งคำขอ</a>
-    <a href="/staff.html" class="${active === "staff" ? "on" : ""}">คิวงาน</a>
+  // หน้าผู้ใช้ทั่วไปเห็นเฉพาะการส่งคำขอ ส่วนจัดการเห็นเฉพาะเจ้าหน้าที่สำนักงาน
+  const nav = active === "request"
+    ? `<a href="/staff.html" class="small">สำหรับเจ้าหน้าที่</a>`
+    : `<a href="/staff.html" class="${active === "staff" ? "on" : ""}">คิวงาน</a>
+    <a href="/archive.html" class="${active === "archive" ? "on" : ""}">คลังเอกสาร</a>
     <a href="/reports.html" class="${active === "reports" ? "on" : ""}">รายงาน</a>
     <a href="/admin.html" class="${active === "admin" ? "on" : ""}">ตั้งค่า</a>
-  </nav>`;
+    <a href="/" target="_blank">หน้าผู้ใช้ ↗</a>`;
+  el.innerHTML = `<div class="brand">ระบบคัดกรองงาน กลุ่มบริหารทั่วไป<small id="schoolName"></small></div><nav>${nav}</nav>`;
   document.body.prepend(el);
 }
 

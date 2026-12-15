@@ -14,6 +14,7 @@
 | `/` ส่งคำขอ | ครู/ผู้บริหาร | ลงทะเบียนครั้งเดียว, ส่งคำขอ, เห็นผลคัดกรองและสถานะ, ยกเลิกได้ระหว่างรอ |
 | `/staff.html` คิวงาน | เจ้าหน้าที่ / หัวหน้ากลุ่ม | คิวเรียงตามความสำคัญ+กำหนดส่ง, มาตรภาระงานวันนี้, รับ/ส่งต่อ/ไม่รับ/เริ่ม/เสร็จ |
 | `/reports.html` รายงาน | เจ้าหน้าที่ / หัวหน้ากลุ่ม | KPI, บทสรุปผู้บริหาร, กราฟตามช่วงเวลา, แยกกลุ่มงาน/ผู้ขอ/ประเภท, พิมพ์ PDF, ส่งออก CSV |
+| `/archive.html` คลังเอกสาร | เจ้าหน้าที่ | สืบค้นหนังสือคำสั่ง บันทึกข้อความ ตัวอย่างเอกสาร ในโฟลเดอร์ Google Drive ของกลุ่มงาน |
 | `/admin.html` ตั้งค่า | หัวหน้ากลุ่ม / ผู้ดูแล | ตั้งค่าครั้งแรก, ข้อตกลงการรับงาน, ฐานความรู้ AI, ผู้ใช้, กลุ่มงาน |
 
 บทบาท: `staff` เจ้าหน้าที่ (รับงานนอกขอบข่ายเองไม่ได้) · `head` หัวหน้ากลุ่ม (อนุมัติ/ปรับผล AI/ตั้งค่า) · `admin`
@@ -40,7 +41,7 @@ npm install
 ```
 
 ```bash
-cp .dev.vars.example .dev.vars   # ใส่ ANTHROPIC_API_KEY (ไม่ใส่ก็ได้ จะใช้กฎสำรอง)
+cp .dev.vars.example .dev.vars   # ใส่ ADMIN_PASSWORD และ ANTHROPIC_API_KEY (ไม่ใส่ก็ได้ จะใช้กฎสำรอง)
 ```
 
 ```bash
@@ -51,34 +52,27 @@ npm run db:migrate:local
 npm run dev
 ```
 
-เปิด http://localhost:8787/admin.html เพื่อสร้างบัญชีผู้ดูแลครั้งแรก
+เปิด http://localhost:8787/staff.html แล้วเข้าด้วยรหัสผ่านใน `ADMIN_PASSWORD`
 
-## ติดตั้งจริงบน Cloudflare
+## ติดตั้งจริงบน Cloudflare (อัตโนมัติผ่าน GitHub Actions)
 
-```bash
-npx wrangler login
-```
+ไฟล์ `.github/workflows/deploy.yml` จะ deploy ขึ้นบัญชี Cloudflare `936fcd93f5b9989c76dc45e24cee98cf`
+ทุกครั้งที่ push (หรือกดรันเองที่แท็บ Actions) โดยสร้างฐานข้อมูล D1, ปรับโครงสร้างตาราง และ deploy ให้เอง
 
-```bash
-npx wrangler d1 create ega_saraban
-```
+ตั้งค่าครั้งเดียว ที่ GitHub repo → Settings → Secrets and variables → Actions → New repository secret:
 
-นำ `database_id` ที่ได้ไปใส่ใน `wrangler.jsonc` แล้วแก้ `SCHOOL_NAME`
+| Secret | ค่า |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | สร้างที่ Cloudflare → My Profile → API Tokens → Create Token → เทมเพลต "Edit Cloudflare Workers" แล้วเพิ่มสิทธิ์ Account › D1 › Edit |
+| `ADMIN_PASSWORD` | รหัสผ่านของเจ้าหน้าที่สำนักงาน (บัญชี `admin` สร้างให้อัตโนมัติเมื่อเปิดระบบครั้งแรก) |
+| `ANTHROPIC_API_KEY` | (ไม่บังคับ) เปิดการคัดกรองด้วย AI |
 
-```bash
-npm run db:migrate:remote
-```
+จากนั้นไปแท็บ Actions → "Deploy to Cloudflare" → Run workflow
+ระบบจะอยู่ที่ `https://ega-saraban.<subdomain>.workers.dev`
 
-```bash
-npx wrangler secret put ANTHROPIC_API_KEY
-```
-
-```bash
-npm run deploy
-```
-
-จากนั้นเข้า `https://<ชื่อ>.workers.dev/admin.html` สร้างบัญชีหัวหน้ากลุ่ม → เพิ่มบัญชีเจ้าหน้าที่ →
-**วางคู่มือปฏิบัติงาน/คำสั่งมอบหมายงานจริงของโรงเรียนในฐานความรู้** → ส่งลิงก์ `/` ให้ครู
+- หน้า `/` สำหรับครู/ผู้บริหารส่งคำขอ (ไม่เห็นเมนูจัดการ)
+- `/staff.html` เจ้าหน้าที่เข้าด้วยรหัสผ่านอย่างเดียว → คิวงาน, คลังเอกสาร, รายงาน, ตั้งค่า
+- หลังเข้าใช้ครั้งแรก ควรวางคู่มือปฏิบัติงาน/คำสั่งมอบหมายงานจริงในฐานความรู้ และแก้ `SCHOOL_NAME` ใน `wrangler.jsonc`
 
 ตัวเลือก: ตั้ง `CLAUDE_MODEL` เพื่อเปลี่ยนรุ่นโมเดล และ `ANTHROPIC_BASE_URL` หากต้องการส่งผ่าน Cloudflare AI Gateway
 

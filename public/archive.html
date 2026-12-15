@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>คลังเอกสาร — กลุ่มบริหารทั่วไป</title>
+<link rel="stylesheet" href="/app.css">
+<style>
+  .frame { width: 100%; height: 70vh; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card hidden" id="needLogin">กรุณา <a href="/staff.html">เข้าสู่ระบบ</a> ก่อนใช้คลังเอกสาร</div>
+  <div id="app" class="hidden">
+    <h1>คลังเอกสาร</h1>
+    <p class="muted">หนังสือคำสั่ง บันทึกข้อความ และเอกสารตัวอย่าง สำหรับสืบค้นรูปแบบหรือรายละเอียดก่อนทำงาน</p>
+    <div class="card">
+      <form id="searchForm" class="row">
+        <div><label>ค้นหาเอกสาร <span class="hint">(ค้นทั้งชื่อไฟล์และเนื้อหาใน Google Drive)</span></label>
+          <input id="q" placeholder="เช่น คำสั่งแต่งตั้ง, บันทึกข้อความขออนุญาต, ประชุมผู้ปกครอง"></div>
+        <div style="flex:0 0 auto" class="actions"><button class="primary">ค้นหาใน Drive ↗</button><a class="btn" id="openFolder" target="_blank" rel="noopener">เปิดโฟลเดอร์ ↗</a></div>
+      </form>
+      <div class="actions small" id="quick"></div>
+      <p class="small muted">การค้นหาจะเปิด Google Drive ในแท็บใหม่ ต้องเข้าสู่ระบบด้วยบัญชี Google ที่มีสิทธิ์เข้าถึงโฟลเดอร์นี้</p>
+    </div>
+    <iframe class="frame" id="frame" title="คลังเอกสาร Google Drive" loading="lazy"></iframe>
+    <p class="small muted">ถ้ากรอบด้านบนว่าง แสดงว่าเบราว์เซอร์ยังไม่ได้ล็อกอินบัญชีที่มีสิทธิ์ หรือโฟลเดอร์ไม่ได้แชร์ให้ "ทุกคนที่มีลิงก์" — ใช้ปุ่ม "เปิดโฟลเดอร์" แทนได้</p>
+  </div>
+</main>
+<script type="module">
+import { $, api, esc, header } from "/common.js";
+header("archive");
+const meta = await api("/api/meta");
+$("#schoolName").textContent = meta.school_name;
+const s = await api("/api/session");
+if (!s.user) $("#needLogin").classList.remove("hidden");
+else {
+  $("#app").classList.remove("hidden");
+  const url = s.archive_url;
+  const id = (/folders\/([\w-]+)/.exec(url) || [])[1];
+  $("#openFolder").href = url;
+  if (id) $("#frame").src = `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(id)}#list`;
+  else $("#frame").classList.add("hidden");
+  const search = (q) => window.open(`https://drive.google.com/drive/search?q=${encodeURIComponent(q)}`, "_blank", "noopener");
+  $("#searchForm").addEventListener("submit", (e) => { e.preventDefault(); const q = $("#q").value.trim(); if (q) search(q); });
+  const quick = ["คำสั่ง", "บันทึกข้อความ", "ประกาศ", "หนังสือภายนอก", "รายงานการประชุม", "เกียรติบัตร"];
+  $("#quick").innerHTML = quick.map((k) => `<button type="button" data-q="${esc(k)}">${esc(k)}</button>`).join("");
+  $("#quick").addEventListener("click", (e) => { if (e.target.dataset.q) search(e.target.dataset.q); });
+  const q = new URLSearchParams(location.search).get("q");
+  if (q) $("#q").value = q;
+}
+</script>
+</body>
+</html>

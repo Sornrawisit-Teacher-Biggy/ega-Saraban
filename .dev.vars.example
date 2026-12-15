@@ -1,2 +1,3 @@
 # คัดลอกเป็น .dev.vars สำหรับทดสอบบนเครื่อง (ห้าม commit ไฟล์ .dev.vars)
+ADMIN_PASSWORD=change-me
 ANTHROPIC_API_KEY=sk-ant-...
