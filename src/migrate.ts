@@ -3,10 +3,12 @@
 import { splitSql } from "./split-sql.ts";
 import m0001 from "../migrations/0001_init.sql";
 import m0002 from "../migrations/0002_archive.sql";
+import m0003 from "../migrations/0003_formal_fields.sql";
 
 const MIGRATIONS: [string, string][] = [
   ["0001_init.sql", m0001],
   ["0002_archive.sql", m0002],
+  ["0003_formal_fields.sql", m0003],
 ];
 
 let done: Promise<void> | null = null;

@@ -3,7 +3,7 @@ import { screenRequest, type KbDoc } from "./ai.ts";
 import { DEFAULT_KB } from "./kb-default.ts";
 import { ensureSchema } from "./migrate.ts";
 import { buildReport } from "./reports.ts";
-import { TASK_TYPES, type ScreenInput } from "./rules.ts";
+import { SPEED_CLASSES, TASK_TYPES, type ScreenInput, type SpeedClass } from "./rules.ts";
 import { bkkDate, bkkLocalToIso, bkkMidnight, hashPin, nowIso, randomToken, timingSafeEqual, type Period } from "./util.ts";
 
 export interface Env {
@@ -51,18 +51,18 @@ async function currentStaff(req: Request, db: D1Database): Promise<StaffUser | n
 async function requireStaff(req: Request, db: D1Database, roles: Role[] = ["staff", "head", "admin"]): Promise<StaffUser> {
   const u = await currentStaff(req, db);
   if (!u) throw new HttpError(401, "กรุณาเข้าสู่ระบบ");
-  if (!roles.includes(u.role)) throw new HttpError(403, "สิทธิ์ไม่เพียงพอ");
+  if (!roles.includes(u.role)) throw new HttpError(403, "ท่านไม่มีสิทธิ์ดำเนินการในส่วนนี้");
   return u;
 }
 
 async function requireRequester(req: Request, db: D1Database) {
   const token = req.headers.get("x-requester-token") ?? "";
-  if (!token) throw new HttpError(401, "กรุณาลงทะเบียนก่อนส่งคำขอ");
+  if (!token) throw new HttpError(401, "กรุณาลงทะเบียนผู้ยื่นคำขอก่อนยื่นคำขอ");
   const r = await db
     .prepare(`SELECT p.*, d.name AS department_name FROM requesters p LEFT JOIN departments d ON d.id=p.department_id WHERE p.token=?`)
     .bind(token)
     .first<{ id: number; full_name: string; position: string; department_id: number; department_name: string; phone: string }>();
-  if (!r) throw new HttpError(401, "ไม่พบข้อมูลผู้ลงทะเบียน กรุณาลงทะเบียนใหม่");
+  if (!r) throw new HttpError(401, "ไม่พบข้อมูลผู้ยื่นคำขอ กรุณาลงทะเบียนใหม่อีกครั้ง");
   return r;
 }
 
@@ -129,6 +129,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       school_name: env.SCHOOL_NAME ?? "",
       departments,
       task_types: TASK_TYPES.map(({ key, label }) => ({ key, label })),
+      speed_classes: SPEED_CLASSES,
       min_lead_hours: Number(settings.min_lead_hours ?? 24),
       setup_needed: (staffCount?.n ?? 0) === 0 && !(await ensureBootstrap(db, env)),
       ai_enabled: Boolean(env.ANTHROPIC_API_KEY),
@@ -139,7 +140,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     const b = await body(req);
     const full_name = str(b.full_name, 120);
     const department_id = int(b.department_id);
-    if (full_name.length < 3 || !department_id) throw new HttpError(400, "กรุณากรอกชื่อ-สกุล และเลือกกลุ่มงานที่สังกัด");
+    if (full_name.length < 3 || !department_id) throw new HttpError(400, "กรุณากรอกชื่อ-นามสกุล และเลือกกลุ่มงานที่สังกัดให้ครบถ้วน");
     const token = randomToken();
     await db
       .prepare("INSERT INTO requesters (token, full_name, position, department_id, phone) VALUES (?,?,?,?,?)")
@@ -162,19 +163,24 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     const for_department_id = int(b.for_department_id);
     const due_at = bkkLocalToIso(str(b.due_at, 20));
     if (!title || !TASK_TYPES.some((t) => t.key === task_type) || !for_department_id || !due_at)
-      throw new HttpError(400, "กรุณากรอก ทำอะไร / ให้กลุ่มงานไหน / ต้องการเมื่อไหร่ ให้ครบ");
+      throw new HttpError(400, "กรุณากรอกข้อมูลที่มีเครื่องหมาย * ให้ครบถ้วน ได้แก่ ประเภทงาน เรื่อง กลุ่มงานเจ้าของเรื่อง และกำหนดวันเวลาที่ต้องการรับงาน");
+    if (b.certified !== true && b.certified !== "on" && b.certified !== "1")
+      throw new HttpError(400, "กรุณาให้คำรับรองว่าข้อมูลถูกต้องและเป็นงานในหน้าที่ราชการก่อนยื่นคำขอ");
+    const speed_class = (SPEED_CLASSES.some((s) => s.key === b.speed_class) ? b.speed_class : "normal") as SpeedClass;
+    const ordered_by = str(b.ordered_by, 120);
+    const quantity_unit = str(b.quantity_unit, 30);
     const ordered_at = nowIso();
     const lead_hours = (Date.parse(due_at) - Date.parse(ordered_at)) / 3_600_000;
-    if (lead_hours < 0) throw new HttpError(400, "วันเวลาที่ต้องการต้องอยู่หลังเวลาปัจจุบัน");
+    if (lead_hours < 0) throw new HttpError(400, "กำหนดวันเวลาที่ต้องการรับงานต้องเป็นเวลาภายหลังการยื่นคำขอ");
 
     const settings = await getSettings(db);
     const minLead = Number(settings.min_lead_hours ?? 24);
     const forDept = await db.prepare("SELECT name FROM departments WHERE id=?").bind(for_department_id).first<{ name: string }>();
-    if (!forDept) throw new HttpError(400, "ไม่พบกลุ่มงานที่เลือก");
+    if (!forDept) throw new HttpError(400, "ไม่พบกลุ่มงานที่ระบุ");
     const quantity = int(b.quantity);
 
     const input: ScreenInput = {
-      title, detail, taskType: task_type, quantity,
+      title, detail, taskType: task_type, quantity, quantityUnit: quantity_unit, speedClass: speed_class, orderedBy: ordered_by,
       forDepartment: forDept.name,
       requesterDepartment: who.department_name ?? "",
       requesterPosition: who.position ?? "",
@@ -199,18 +205,18 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
         const res = await db
           .prepare(`INSERT INTO requests (code, requester_id, requester_department_id, for_department_id, task_type, title, detail, quantity, doc_link,
                     ordered_at, due_at, lead_hours, is_rush, ai_relevance, ai_relevance_score, ai_priority, ai_category, ai_reason, ai_references,
-                    ai_suggested_owner, ai_est_minutes, ai_advice, ai_source, needs_head_approval)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`)
+                    ai_suggested_owner, ai_est_minutes, ai_advice, ai_source, needs_head_approval, speed_class, ordered_by, quantity_unit, certified)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1) RETURNING id`)
           .bind(code, who.id, who.department_id, for_department_id, task_type, title, detail, quantity, str(b.doc_link, 500),
             ordered_at, due_at, lead_hours, is_rush, ai.relevance, ai.relevance_score, ai.priority, ai.category, ai.reason,
-            JSON.stringify(ai.references), ai.suggested_owner, ai.est_minutes, ai.advice, ai.source, needs_head)
+            JSON.stringify(ai.references), ai.suggested_owner, ai.est_minutes, ai.advice, ai.source, needs_head, speed_class, ordered_by || null, quantity_unit || null)
           .first<{ id: number }>();
         id = res?.id;
       } catch (e) {
         if (!String(e).includes("UNIQUE")) throw e;
       }
     }
-    if (id === undefined) throw new HttpError(500, "สร้างเลขที่คำขอไม่สำเร็จ ลองใหม่อีกครั้ง");
+    if (id === undefined) throw new HttpError(500, "ไม่สามารถออกเลขที่คำขอได้ กรุณาดำเนินการใหม่อีกครั้ง");
     await logEvent(db, id, who.full_name, "submitted", ai.error ? `คัดกรองด้วยกฎสำรอง (${ai.error})` : `คัดกรองโดย ${ai.source}`);
     const row = await db.prepare(`${REQUEST_SELECT} WHERE rq.id=?`).bind(id).first();
     return json(row, 201);
@@ -228,7 +234,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     const res = await db
       .prepare("UPDATE requests SET status='cancelled', updated_at=? WHERE id=? AND requester_id=? AND status='pending'")
       .bind(nowIso(), Number(m[1]), who.id).run();
-    if (!res.meta.changes) throw new HttpError(409, "ยกเลิกได้เฉพาะคำขอที่ยังไม่ได้พิจารณา");
+    if (!res.meta.changes) throw new HttpError(409, "ยกเลิกได้เฉพาะคำขอที่อยู่ระหว่างรอพิจารณาเท่านั้น");
     await logEvent(db, Number(m[1]), who.full_name, "cancelled");
     return json({ ok: true });
   }
@@ -236,11 +242,11 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   // ---------- ตั้งค่าครั้งแรก / เข้าสู่ระบบ ----------
   if (p === "/api/setup" && method === "POST") {
     const n = await db.prepare("SELECT COUNT(*) AS n FROM staff_users").first<{ n: number }>();
-    if ((n?.n ?? 0) > 0) throw new HttpError(409, "ระบบถูกตั้งค่าแล้ว");
+    if ((n?.n ?? 0) > 0) throw new HttpError(409, "ระบบได้รับการตั้งค่าเรียบร้อยแล้ว");
     const b = await body(req);
     const username = str(b.username, 40).toLowerCase();
     const pin = str(b.pin, 64);
-    if (!/^[a-z0-9_.-]{3,40}$/.test(username) || pin.length < 6) throw new HttpError(400, "ชื่อผู้ใช้ภาษาอังกฤษ 3 ตัวขึ้นไป และรหัสผ่านอย่างน้อย 6 ตัว");
+    if (!/^[a-z0-9_.-]{3,40}$/.test(username) || pin.length < 6) throw new HttpError(400, "ชื่อผู้ใช้ต้องเป็นภาษาอังกฤษไม่น้อยกว่า 3 ตัวอักษร และรหัสผ่านไม่น้อยกว่า 6 ตัวอักษร");
     const salt = randomToken(12);
     const stmts = [
       db.prepare("INSERT INTO staff_users (username, display_name, role, pin_hash, salt) VALUES (?,?,?,?,?)")
@@ -305,7 +311,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (m && method === "GET") {
     await requireStaff(req, db);
     const row = await db.prepare(`${REQUEST_SELECT} WHERE rq.id=?`).bind(Number(m[1])).first();
-    if (!row) throw new HttpError(404, "ไม่พบคำขอ");
+    if (!row) throw new HttpError(404, "ไม่พบคำขอที่ระบุ");
     const { results: events } = await db.prepare("SELECT * FROM request_events WHERE request_id=? ORDER BY id").bind(Number(m[1])).all();
     return json({ ...row, events });
   }
@@ -318,27 +324,27 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     const action = str(b.action, 20);
     const note = str(b.note, 1000);
     const cur = await db.prepare("SELECT * FROM requests WHERE id=?").bind(id).first<Record<string, unknown>>();
-    if (!cur) throw new HttpError(404, "ไม่พบคำขอ");
+    if (!cur) throw new HttpError(404, "ไม่พบคำขอที่ระบุ");
     const isHead = u.role === "head" || u.role === "admin";
     const now = nowIso();
     const status = cur.status as string;
 
-    const need = (allowed: string[]) => { if (!allowed.includes(status)) throw new HttpError(409, `ทำรายการนี้ไม่ได้ในสถานะ ${status}`); };
+    const need = (allowed: string[]) => { if (!allowed.includes(status)) throw new HttpError(409, `ไม่สามารถดำเนินการได้ เนื่องจากคำขออยู่ในสถานะ ${status}`); };
     let sql = "";
     let args: unknown[] = [];
     switch (action) {
       case "accept":
         need(["pending"]);
-        if (cur.needs_head_approval && !isHead) throw new HttpError(403, "คำขอนี้อยู่นอกขอบข่ายหรือกระชั้นชิด ต้องให้หัวหน้ากลุ่มบริหารทั่วไปอนุมัติก่อน");
+        if (cur.needs_head_approval && !isHead) throw new HttpError(403, "คำขอนี้อยู่นอกขอบข่ายงานหรือยื่นกระชั้นชิด ต้องได้รับอนุมัติจากหัวหน้ากลุ่มบริหารทั่วไปก่อน");
         // เกราะ: งานนอกขอบข่าย/กระชั้นชิด รับได้เมื่อบันทึกว่าใครเป็นผู้อนุมัติ (เก็บเป็นหลักฐาน)
-        if (cur.needs_head_approval && !note) throw new HttpError(400, "งานนี้อยู่นอกขอบข่ายหรือกระชั้นชิด กรุณาระบุในหมายเหตุว่าใครเป็นผู้อนุมัติ (หัวหน้ากลุ่ม/ผู้บริหาร)");
+        if (cur.needs_head_approval && !note) throw new HttpError(400, "คำขอนี้อยู่นอกขอบข่ายงานหรือยื่นกระชั้นชิด กรุณาระบุชื่อผู้อนุมัติ (หัวหน้ากลุ่มบริหารทั่วไปหรือผู้บริหาร) ในช่องบันทึกการพิจารณา");
         sql = "UPDATE requests SET status='accepted', decision_by=?, decision_note=?, decided_at=?, assigned_to=COALESCE(?, assigned_to, ?), updated_at=? WHERE id=?";
         args = [u.id, note || null, now, int(b.assigned_to), u.role === "staff" ? u.id : null, now, id];
         break;
       case "reject":
       case "redirect":
         need(["pending", "accepted"]);
-        if (!note) throw new HttpError(400, "กรุณาระบุเหตุผล/กลุ่มงานที่ควรรับผิดชอบ (ระบบจะแจ้งผู้ขอ)");
+        if (!note) throw new HttpError(400, "กรุณาระบุเหตุผล หรือกลุ่มงานที่ควรรับผิดชอบ (ระบบจะแจ้งให้ผู้ยื่นคำขอทราบ)");
         sql = `UPDATE requests SET status=?, decision_by=?, decision_note=?, decided_at=?, updated_at=? WHERE id=?`;
         args = [action === "reject" ? "rejected" : "redirected", u.id, note, now, now, id];
         break;
@@ -354,12 +360,12 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
         break;
       case "override":
         // หัวหน้ากลุ่มแก้ผลคัดกรองของ AI ได้ (เก็บประวัติไว้)
-        if (!isHead) throw new HttpError(403, "เฉพาะหัวหน้ากลุ่ม");
+        if (!isHead) throw new HttpError(403, "ดำเนินการได้เฉพาะหัวหน้ากลุ่มหรือผู้ดูแลระบบ");
         sql = "UPDATE requests SET ai_relevance=COALESCE(?, ai_relevance), ai_priority=COALESCE(?, ai_priority), ai_est_minutes=COALESCE(?, ai_est_minutes), updated_at=? WHERE id=?";
         args = [str(b.relevance, 20) || null, str(b.priority, 20) || null, int(b.est_minutes), now, id];
         break;
       default:
-        throw new HttpError(400, "ไม่รู้จักคำสั่ง");
+        throw new HttpError(400, "ไม่พบการดำเนินการที่ระบุ");
     }
     await db.prepare(sql).bind(...args).run();
     await logEvent(db, id, u.display_name, action, note || (action === "override" ? JSON.stringify({ relevance: b.relevance, priority: b.priority, est_minutes: b.est_minutes }) : undefined));
@@ -371,10 +377,11 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     await requireStaff(req, db, ["head", "admin"]);
     const id = Number(m[1]);
     const cur = await db.prepare(`${REQUEST_SELECT} WHERE rq.id=?`).bind(id).first<Record<string, any>>();
-    if (!cur) throw new HttpError(404, "ไม่พบคำขอ");
+    if (!cur) throw new HttpError(404, "ไม่พบคำขอที่ระบุ");
     const settings = await getSettings(db);
     const ai = await screenRequest({
       title: cur.title, detail: cur.detail ?? "", taskType: cur.task_type, quantity: cur.quantity,
+      quantityUnit: cur.quantity_unit ?? "", speedClass: cur.speed_class, orderedBy: cur.ordered_by ?? "",
       forDepartment: cur.for_department ?? "", requesterDepartment: cur.requester_department ?? "", requesterPosition: cur.requester_position ?? "",
       leadHours: cur.lead_hours, minLeadHours: Number(settings.min_lead_hours ?? 24),
       dueAtText: new Date(Date.parse(cur.due_at) + 7 * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " น.",
@@ -390,7 +397,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
   if (p === "/api/reports" && method === "GET") {
     await requireStaff(req, db);
     const period = (url.searchParams.get("period") ?? "month") as Period;
-    if (!["day", "week", "month", "year", "fiscal"].includes(period)) throw new HttpError(400, "period ไม่ถูกต้อง");
+    if (!["day", "week", "month", "year", "fiscal"].includes(period)) throw new HttpError(400, "รอบรายงานไม่ถูกต้อง");
     const date = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("date") ?? "") ? url.searchParams.get("date")! : bkkDate();
     const settings = await getSettings(db);
     return json(await buildReport(db, period, date, Number(settings.daily_capacity_min ?? 360)));
@@ -404,7 +411,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       .prepare(`${REQUEST_SELECT} WHERE rq.ordered_at >= ? AND rq.ordered_at < ? ORDER BY rq.id`)
       .bind(bkkMidnight(from).toISOString(), bkkMidnight(to).toISOString()).all<Record<string, unknown>>();
     const cols = ["code", "ordered_at", "due_at", "lead_hours", "requester_name", "requester_position", "requester_department", "for_department",
-      "task_type", "title", "detail", "quantity", "ai_relevance", "ai_relevance_score", "ai_priority", "ai_category", "ai_reason", "ai_suggested_owner",
+      "task_type", "speed_class", "ordered_by", "title", "detail", "quantity", "quantity_unit", "ai_relevance", "ai_relevance_score", "ai_priority", "ai_category", "ai_reason", "ai_suggested_owner",
       "ai_est_minutes", "ai_source", "is_rush", "needs_head_approval", "status", "decision_by_name", "decision_note", "completed_at", "actual_minutes"];
     const esc = (v: unknown) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const csv = "﻿" + [cols.join(","), ...results.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n");
@@ -448,14 +455,14 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     const b = await body(req);
     const role = str(b.role, 10) as Role;
     if (!["staff", "head", "admin"].includes(role)) throw new HttpError(400, "บทบาทไม่ถูกต้อง");
-    if (role === "admin" && me.role !== "admin") throw new HttpError(403, "เฉพาะผู้ดูแลระบบสร้างผู้ดูแลระบบได้");
+    if (role === "admin" && me.role !== "admin") throw new HttpError(403, "การเพิ่มผู้ดูแลระบบ ดำเนินการได้เฉพาะผู้ดูแลระบบเท่านั้น");
     const id = int(b.id);
     const pin = str(b.pin, 64);
     if (id) {
       await db.prepare("UPDATE staff_users SET display_name=?, role=?, daily_capacity_min=?, active=? WHERE id=?")
         .bind(str(b.display_name, 120), role, int(b.daily_capacity_min) ?? 360, b.active === false ? 0 : 1, id).run();
       if (pin) {
-        if (pin.length < 6) throw new HttpError(400, "รหัสผ่านอย่างน้อย 6 ตัว");
+        if (pin.length < 6) throw new HttpError(400, "รหัสผ่านต้องมีความยาวไม่น้อยกว่า 6 ตัวอักษร");
         const salt = randomToken(12);
         await db.batch([
           db.prepare("UPDATE staff_users SET pin_hash=?, salt=? WHERE id=?").bind(await hashPin(pin, salt), salt, id),
@@ -464,7 +471,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
       }
     } else {
       const username = str(b.username, 40).toLowerCase();
-      if (!/^[a-z0-9_.-]{3,40}$/.test(username) || pin.length < 6) throw new HttpError(400, "ชื่อผู้ใช้ภาษาอังกฤษ 3 ตัวขึ้นไป และรหัสผ่านอย่างน้อย 6 ตัว");
+      if (!/^[a-z0-9_.-]{3,40}$/.test(username) || pin.length < 6) throw new HttpError(400, "ชื่อผู้ใช้ต้องเป็นภาษาอังกฤษไม่น้อยกว่า 3 ตัวอักษร และรหัสผ่านไม่น้อยกว่า 6 ตัวอักษร");
       const salt = randomToken(12);
       await db.prepare("INSERT INTO staff_users (username, display_name, role, pin_hash, salt, daily_capacity_min) VALUES (?,?,?,?,?,?)")
         .bind(username, str(b.display_name, 120) || username, role, await hashPin(pin, salt), salt, int(b.daily_capacity_min) ?? 360).run();
@@ -500,7 +507,7 @@ async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
     return json({ ok: true });
   }
 
-  throw new HttpError(404, "ไม่พบ API");
+  throw new HttpError(404, "ไม่พบรายการที่ร้องขอ");
 }
 
 export default {
@@ -518,7 +525,7 @@ export default {
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);
       console.error(e);
-      return json({ error: "เกิดข้อผิดพลาดในระบบ" }, 500);
+      return json({ error: "ระบบขัดข้อง กรุณาดำเนินการใหม่อีกครั้ง" }, 500);
     }
   },
 } satisfies ExportedHandler<Env>;

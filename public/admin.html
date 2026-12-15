@@ -23,15 +23,15 @@
   <div class="card hidden" id="needLogin">กรุณา <a href="/staff.html">เข้าสู่ระบบ</a> ด้วยบัญชีหัวหน้ากลุ่มหรือผู้ดูแลระบบ</div>
 
   <div id="app" class="hidden">
-    <h1>ตั้งค่าระบบ</h1>
+    <h1>การตั้งค่าระบบ</h1>
 
     <section class="card">
-      <h2>ข้อตกลงการรับงาน</h2>
+      <h2>หลักเกณฑ์การรับคำขอ</h2>
       <form id="settingsForm" class="row">
-        <div><label>แจ้งล่วงหน้าขั้นต่ำ (ชั่วโมง)</label><input name="min_lead_hours" type="number" min="0"></div>
-        <div><label>กำลังงานเจ้าหน้าที่ต่อวัน (นาที)</label><input name="daily_capacity_min" type="number" min="30"></div>
-        <div><label>งานนอกขอบข่ายต้องให้หัวหน้าอนุมัติ</label><select name="require_head_for_out_of_scope"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
-        <div><label>งานกระชั้นชิดต้องให้หัวหน้าอนุมัติ</label><select name="require_head_for_rush"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
+        <div><label>ระยะเวลายื่นล่วงหน้าขั้นต่ำ (ชั่วโมง)</label><input name="min_lead_hours" type="number" min="0"></div>
+        <div><label>อัตรากำลังเจ้าหน้าที่ต่อวัน (นาที)</label><input name="daily_capacity_min" type="number" min="30"></div>
+        <div><label>คำขอนอกขอบข่ายต้องผ่านหัวหน้ากลุ่ม</label><select name="require_head_for_out_of_scope"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
+        <div><label>คำขอกระชั้นชิดต้องผ่านหัวหน้ากลุ่ม</label><select name="require_head_for_rush"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
         <div style="flex:1 1 100%"><label>ลิงก์คลังเอกสาร (โฟลเดอร์ Google Drive)</label><input name="archive_folder_url" type="url" placeholder="https://drive.google.com/drive/folders/..."></div>
         <div style="flex:0 0 auto"><button class="primary">บันทึก</button></div>
       </form>
@@ -39,7 +39,7 @@
     </section>
 
     <section class="card">
-      <h2>ฐานความรู้สำหรับ AI (ระเบียบ / คู่มือปฏิบัติงาน / คำสั่งมอบหมายงาน)</h2>
+      <h2>ฐานความรู้สำหรับการตรวจสอบคำขอ (ระเบียบ คู่มือปฏิบัติงาน และคำสั่งมอบหมายงาน)</h2>
       <p class="small muted">AI จะอ้างอิงเฉพาะเอกสารที่เปิดใช้งานด้านล่างในการตัดสินว่างานเกี่ยวข้องกับกลุ่มบริหารทั่วไปหรือไม่
         — ควรวางเนื้อหา <b>คู่มือปฏิบัติงานกลุ่มบริหารทั่วไป</b> และ <b>คำสั่งแต่งตั้ง/มอบหมายงาน</b> ฉบับจริงของโรงเรียน (คัดลอกข้อความจาก PDF/Word มาวาง)</p>
       <div id="kbList"></div>
@@ -58,7 +58,7 @@
     </section>
 
     <section class="card">
-      <h2>ผู้ใช้งาน (เจ้าหน้าที่ / หัวหน้ากลุ่ม)</h2>
+      <h2>ผู้ใช้งานระบบ (เจ้าหน้าที่และหัวหน้ากลุ่ม)</h2>
       <table><thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อ</th><th>บทบาท</th><th class="num">กำลังงาน/วัน</th><th>สถานะ</th><th></th></tr></thead><tbody id="staffBody"></tbody></table>
       <h3 style="margin-top:16px" id="staffFormTitle">เพิ่มผู้ใช้</h3>
       <form id="staffForm">
@@ -77,15 +77,15 @@
     </section>
 
     <section class="card">
-      <h2>กลุ่มงาน / หน่วยงาน</h2>
+      <h2>กลุ่มงานและหน่วยงาน</h2>
       <p id="deptList" class="small"></p>
       <form id="deptForm" class="row"><div><input name="name" placeholder="ชื่อกลุ่มงานใหม่" required></div><div style="flex:0 0 auto"><button>เพิ่ม</button></div></form>
     </section>
 
     <section class="card">
-      <h2>ช่องทางให้ครูเข้าใช้งาน</h2>
-      <p>พิมพ์ลิงก์นี้ติดหน้าห้อง / ส่งในกลุ่มไลน์โรงเรียน: <b id="publicUrl"></b></p>
-      <p class="small muted">แนะนำทำ QR Code จากลิงก์นี้ติดที่โต๊ะเจ้าหน้าที่ พร้อมข้อความ "ขอใช้งานผ่านระบบเท่านั้น ตามข้อตกลงของโรงเรียน"</p>
+      <h2>ช่องทางการยื่นคำขอสำหรับบุคลากร</h2>
+      <p>เผยแพร่ลิงก์ต่อไปนี้ให้บุคลากรทราบ (ติดประกาศหน้าห้องหรือแจ้งในกลุ่มไลน์ของสถานศึกษา): <b id="publicUrl"></b></p>
+      <p class="small muted">ควรจัดทำ QR Code จากลิงก์นี้ติดไว้ที่โต๊ะเจ้าหน้าที่ พร้อมข้อความ "การขอรับบริการงานธุรการ ให้ยื่นคำขอผ่านระบบเท่านั้น"</p>
     </section>
   </div>
 </main>

@@ -139,7 +139,7 @@ dialog { border: 1px solid var(--border); border-radius: 12px; max-width: 760px;
 dialog::backdrop { background: rgba(0,0,0,.4); }
 dialog .dhead { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--border); }
 dialog .dbody { padding: 16px 18px; max-height: 75vh; overflow: auto; }
-dl.kv { display: grid; grid-template-columns: 150px 1fr; gap: 6px 12px; margin: 0; }
+dl.kv { display: grid; grid-template-columns: 190px 1fr; gap: 6px 12px; margin: 0; }
 dl.kv dt { color: var(--text-secondary); }
 dl.kv dd { margin: 0; }
 .ai-box { border: 1px solid var(--border); background: var(--surface-2); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
@@ -150,3 +150,10 @@ dl.kv dd { margin: 0; }
   body { background: #fff; }
   .card { break-inside: avoid; border-color: #ccc; }
 }
+
+/* แบบฟอร์มราชการ */
+.form-head { text-align: center; margin: 8px 0 14px; }
+.form-head h1 { margin-bottom: 2px; }
+.req { color: var(--critical); font-weight: 700; }
+label.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+label.check input { width: auto; margin-top: 5px; }

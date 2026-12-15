@@ -49,24 +49,24 @@ export function fmtLead(h) {
 }
 
 export const REL = {
-  in_scope: { label: "ในขอบข่ายงาน", cls: "in" },
+  in_scope: { label: "อยู่ในขอบข่ายงาน", cls: "in" },
   partial: { label: "เกี่ยวข้องบางส่วน", cls: "partial" },
-  out_of_scope: { label: "นอกขอบข่าย", cls: "out" },
+  out_of_scope: { label: "อยู่นอกขอบข่ายงาน", cls: "out" },
 };
 export const PRI = {
   urgent: { label: "ด่วนที่สุด", icon: "⛔" },
   high: { label: "ด่วน", icon: "⚠️" },
   normal: { label: "ปกติ", icon: "•" },
-  low: { label: "ต่ำ", icon: "▽" },
+  low: { label: "ไม่เร่งด่วน", icon: "▽" },
 };
 export const STATUS = {
   pending: { label: "รอพิจารณา", icon: "⏳" },
-  accepted: { label: "รับงานแล้ว", icon: "📥" },
-  in_progress: { label: "กำลังดำเนินการ", icon: "🛠️" },
-  done: { label: "เสร็จแล้ว", icon: "✅" },
-  rejected: { label: "ไม่รับงาน", icon: "✖️" },
-  redirected: { label: "ส่งต่อกลุ่มงานอื่น", icon: "↪️" },
-  cancelled: { label: "ผู้ขอยกเลิก", icon: "🚫" },
+  accepted: { label: "รับดำเนินการ", icon: "📥" },
+  in_progress: { label: "อยู่ระหว่างดำเนินการ", icon: "🛠️" },
+  done: { label: "ดำเนินการแล้วเสร็จ", icon: "✅" },
+  rejected: { label: "ไม่รับดำเนินการ", icon: "✖️" },
+  redirected: { label: "ส่งต่อกลุ่มงานที่รับผิดชอบ", icon: "↪️" },
+  cancelled: { label: "ผู้ยื่นคำขอยกเลิก", icon: "🚫" },
 };
 
 export const relTag = (r) => (REL[r] ? `<span class="tag ${REL[r].cls}"><span class="dot"></span>${REL[r].label}</span>` : "");
@@ -79,12 +79,12 @@ export function header(active) {
   // หน้าผู้ใช้ทั่วไปเห็นเฉพาะการส่งคำขอ ส่วนจัดการเห็นเฉพาะเจ้าหน้าที่สำนักงาน
   const nav = active === "request"
     ? `<a href="/staff.html" class="small">สำหรับเจ้าหน้าที่</a>`
-    : `<a href="/staff.html" class="${active === "staff" ? "on" : ""}">คิวงาน</a>
+    : `<a href="/staff.html" class="${active === "staff" ? "on" : ""}">ทะเบียนคำขอ</a>
     <a href="/archive.html" class="${active === "archive" ? "on" : ""}">คลังเอกสาร</a>
-    <a href="/reports.html" class="${active === "reports" ? "on" : ""}">รายงาน</a>
-    <a href="/admin.html" class="${active === "admin" ? "on" : ""}">ตั้งค่า</a>
-    <a href="/" target="_blank">หน้าผู้ใช้ ↗</a>`;
-  el.innerHTML = `<div class="brand">ระบบคัดกรองงาน กลุ่มบริหารทั่วไป<small id="schoolName"></small></div><nav>${nav}</nav>`;
+    <a href="/reports.html" class="${active === "reports" ? "on" : ""}">รายงานผลการปฏิบัติงาน</a>
+    <a href="/admin.html" class="${active === "admin" ? "on" : ""}">ตั้งค่าระบบ</a>
+    <a href="/" target="_blank">หน้าผู้ยื่นคำขอ ↗</a>`;
+  el.innerHTML = `<div class="brand">ระบบคำขอรับบริการงานธุรการ กลุ่มบริหารทั่วไป<small id="schoolName"></small></div><nav>${nav}</nav>`;
   document.body.prepend(el);
 }
 

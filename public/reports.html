@@ -3,66 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>รายงานภาระงาน — กลุ่มบริหารทั่วไป</title>
+<title>รายงานผลการปฏิบัติงาน — กลุ่มบริหารทั่วไป</title>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
 <main>
-  <div class="card hidden" id="needLogin">กรุณา <a href="/staff.html">เข้าสู่ระบบ</a> ก่อนดูรายงาน</div>
+  <div class="card hidden" id="needLogin">กรุณา <a href="/staff.html">เข้าสู่ระบบ</a> ก่อนเรียกดูรายงาน</div>
   <div id="app" class="hidden">
-    <h1>รายงานวิเคราะห์ภาระงานเจ้าหน้าที่</h1>
+    <h1>รายงานผลการวิเคราะห์ภาระงานเจ้าหน้าที่ธุรการ</h1>
     <div class="card no-print">
       <div class="row">
         <div><label>รอบรายงาน</label>
           <select id="period">
-            <option value="day">รายวัน</option><option value="week">รายสัปดาห์</option>
-            <option value="month" selected>รายเดือน</option><option value="year">รายปี (ปฏิทิน)</option>
-            <option value="fiscal">ปีงบประมาณ</option>
+            <option value="day">ประจำวัน</option><option value="week">ประจำสัปดาห์</option>
+            <option value="month" selected>ประจำเดือน</option><option value="year">ประจำปี (ปีปฏิทิน)</option>
+            <option value="fiscal">ประจำปีงบประมาณ</option>
           </select></div>
         <div><label>วันที่อ้างอิง</label><input type="date" id="date"></div>
         <div style="flex:0 0 auto" class="actions"><button id="prev">◀</button><button id="next">▶</button>
-          <button id="print">พิมพ์ / PDF</button><button id="csv">ส่งออก CSV</button></div>
+          <button id="print">พิมพ์รายงาน / PDF</button><button id="csv">ส่งออก CSV</button></div>
       </div>
     </div>
 
     <h2 id="label"></h2>
     <div class="grid kpi">
-      <div class="card kpi"><div class="l">คำขอทั้งหมด</div><div class="v" id="kTotal"></div></div>
-      <div class="card kpi"><div class="l">นอกขอบข่ายงาน</div><div class="v" id="kOut"></div><div class="small muted" id="kOutMin"></div></div>
-      <div class="card kpi"><div class="l">⚠️ แจ้งกระชั้นชิด</div><div class="v" id="kRush"></div><div class="small muted" id="kLead"></div></div>
-      <div class="card kpi"><div class="l">ภาระงานที่รับ / กำลังงาน</div><div class="v" id="kUtil"></div>
+      <div class="card kpi"><div class="l">จำนวนคำขอทั้งสิ้น</div><div class="v" id="kTotal"></div></div>
+      <div class="card kpi"><div class="l">คำขอที่อยู่นอกขอบข่ายงาน</div><div class="v" id="kOut"></div><div class="small muted" id="kOutMin"></div></div>
+      <div class="card kpi"><div class="l">⚠️ คำขอที่ยื่นกระชั้นชิด</div><div class="v" id="kRush"></div><div class="small muted" id="kLead"></div></div>
+      <div class="card kpi"><div class="l">ภาระงานที่รับดำเนินการต่ออัตรากำลัง</div><div class="v" id="kUtil"></div>
         <div class="meter" id="uMeter"><span></span></div><div class="small muted" id="kUtilNote"></div></div>
-      <div class="card kpi"><div class="l">✅ เสร็จตรงเวลา</div><div class="v" id="kOnTime"></div><div class="small muted" id="kDone"></div></div>
+      <div class="card kpi"><div class="l">✅ ดำเนินการแล้วเสร็จตามกำหนด</div><div class="v" id="kOnTime"></div><div class="small muted" id="kDone"></div></div>
     </div>
 
     <div class="card"><h3>บทสรุปสำหรับผู้บริหาร</h3><ul id="insights"></ul></div>
 
     <div class="card">
-      <h3>จำนวนคำขอตามช่วงเวลา แยกตามความเกี่ยวข้องกับกลุ่มบริหารทั่วไป</h3>
-      <div class="legend"><span><i style="background:var(--series-in)"></i>ในขอบข่ายงาน</span><span><i style="background:var(--series-partial)"></i>เกี่ยวข้องบางส่วน</span><span><i style="background:var(--series-out)"></i>นอกขอบข่าย</span></div>
+      <h3>จำนวนคำขอจำแนกตามช่วงเวลาและความเกี่ยวข้องกับภารกิจกลุ่มบริหารทั่วไป</h3>
+      <div class="legend"><span><i style="background:var(--series-in)"></i>อยู่ในขอบข่ายงาน</span><span><i style="background:var(--series-partial)"></i>เกี่ยวข้องบางส่วน</span><span><i style="background:var(--series-out)"></i>อยู่นอกขอบข่ายงาน</span></div>
       <div class="vbars" id="series"></div>
       <div class="xlabels" id="seriesX"></div>
-      <details class="small" style="margin-top:8px"><summary>ดูเป็นตาราง</summary><table id="seriesTable"></table></details>
+      <details class="small" style="margin-top:8px"><summary>แสดงเป็นตาราง</summary><table id="seriesTable"></table></details>
     </div>
 
     <div class="grid two">
-      <div class="card"><h3>กลุ่มงานของผู้ขอ</h3>
+      <div class="card"><h3>จำแนกตามกลุ่มงานของผู้ยื่นคำขอ</h3>
         <div class="legend"><span><i style="background:var(--series-in)"></i>ในขอบข่าย/บางส่วน</span><span><i style="background:var(--series-out)"></i>นอกขอบข่าย</span></div>
         <div class="hbar" id="byReqDept"></div></div>
-      <div class="card"><h3>งานทำให้กลุ่มงานใด</h3>
+      <div class="card"><h3>จำแนกตามกลุ่มงานเจ้าของเรื่อง</h3>
         <div class="legend"><span><i style="background:var(--series-in)"></i>ในขอบข่าย/บางส่วน</span><span><i style="background:var(--series-out)"></i>นอกขอบข่าย</span></div>
         <div class="hbar" id="byForDept"></div></div>
     </div>
 
     <div class="grid two">
-      <div class="card"><h3>ผู้ขอใช้งานมากที่สุด</h3>
-        <table><thead><tr><th>ชื่อ</th><th class="num">คำขอ</th><th class="num">นอกขอบข่าย</th><th class="num">กระชั้นชิด</th><th class="num">เวลารวม</th></tr></thead><tbody id="topReq"></tbody></table></div>
-      <div class="card"><h3>ประเภทงาน</h3>
-        <table><thead><tr><th>ประเภท</th><th class="num">คำขอ</th><th class="num">เวลารวม</th></tr></thead><tbody id="byType"></tbody></table>
-        <h3 style="margin-top:16px">สถานะ</h3>
+      <div class="card"><h3>ผู้ยื่นคำขอสูงสุด</h3>
+        <table><thead><tr><th>ชื่อ-นามสกุล</th><th class="num">จำนวนคำขอ</th><th class="num">นอกขอบข่าย</th><th class="num">กระชั้นชิด</th><th class="num">เวลารวม</th></tr></thead><tbody id="topReq"></tbody></table></div>
+      <div class="card"><h3>จำแนกตามประเภทงาน</h3>
+        <table><thead><tr><th>ประเภทงาน</th><th class="num">จำนวนคำขอ</th><th class="num">เวลารวม</th></tr></thead><tbody id="byType"></tbody></table>
+        <h3 style="margin-top:16px">จำแนกตามสถานะ</h3>
         <table><tbody id="byStatus"></tbody></table></div>
     </div>
-    <p class="small muted">เวลารวมเป็นค่าประมาณจากการคัดกรอง (ปรับได้โดยหัวหน้ากลุ่ม) · กำลังงานคิดจากวันทำการ จ.–ศ. × ชั่วโมงทำงานที่ตั้งค่าไว้</p>
+    <p class="small muted">หมายเหตุ: เวลารวมเป็นค่าประมาณจากการตรวจสอบเบื้องต้น (หัวหน้ากลุ่มปรับปรุงได้) อัตรากำลังคำนวณจากวันทำการ (วันจันทร์–วันศุกร์) คูณจำนวนชั่วโมงปฏิบัติงานที่กำหนด</p>
   </div>
 </main>
 <script type="module">
@@ -107,7 +107,7 @@ function renderSeries(rep) {
   const max = Math.max(1, ...rows.map((r) => r.n));
   const showTot = rows.length <= 31;
   $("#series").innerHTML = rows.map((r) => {
-    const tip = `<b>${esc(bucketLabel(r.bucket, rep.period))}</b><br>ทั้งหมด ${r.n}<br>ในขอบข่าย ${r.in_n} · บางส่วน ${r.partial_n} · นอกขอบข่าย ${r.out_n}<br>ภาระงานที่รับ ${fmtMin(r.minutes)}`;
+    const tip = `<b>${esc(bucketLabel(r.bucket, rep.period))}</b><br>รวม ${r.n} รายการ<br>ในขอบข่าย ${r.in_n} · บางส่วน ${r.partial_n} · นอกขอบข่าย ${r.out_n}<br>ภาระงานที่รับดำเนินการ ${fmtMin(r.minutes)}`;
     const seg = (v, c) => (v ? `<div class="seg" style="height:${(v / max) * 100}%;background:var(${c})"></div>` : "");
     return `<div class="col" data-tip="${esc(tip)}">${showTot && r.n ? `<span class="tot">${r.n}</span>` : ""}${seg(r.out_n, "--series-out")}${seg(r.partial_n, "--series-partial")}${seg(r.in_n, "--series-in")}</div>`;
   }).join("");
@@ -132,14 +132,14 @@ function insights(rep) {
   const s = rep.summary, out = [];
   const outRow = rep.by_relevance.find((r) => r.k === "out_of_scope");
   const partRow = rep.by_relevance.find((r) => r.k === "partial");
-  if (!s.total) return ["ยังไม่มีคำขอในช่วงนี้"];
-  if (outRow) out.push(`คำขอที่อยู่นอกขอบข่ายงานกลุ่มบริหารทั่วไป ${outRow.n} จาก ${s.total} รายการ (${pct(outRow.n / s.total)}) คิดเป็นเวลาประมาณ ${fmtMin(outRow.minutes)} — ในจำนวนนี้เจ้าหน้าที่ได้รับทำจริง ${fmtMin(s.est_minutes_out_of_scope_accepted)}`);
-  if (partRow) out.push(`งานที่เกี่ยวข้องบางส่วน (งานสนับสนุนกลุ่มอื่น) ${partRow.n} รายการ ประมาณ ${fmtMin(partRow.minutes)}`);
-  out.push(`ภาระงานที่รับไว้ ${fmtMin(s.est_minutes_accepted)} เทียบกำลังงาน ${fmtMin(rep.capacity_minutes)} (${rep.working_days} วันทำการ) = ${pct(s.utilization)}${s.utilization > 1 ? " ⛔ เกินกำลังของเจ้าหน้าที่ ควรพิจารณาจัดสรรงานหรือกำลังคนเพิ่ม" : s.utilization > 0.85 ? " ⚠️ ใกล้เต็มกำลัง" : ""}`);
-  if (s.rush) out.push(`คำขอที่แจ้งกระชั้นชิดกว่าข้อตกลง ${s.rush} รายการ (${pct(s.rush / s.total)}) ระยะเวลาแจ้งล่วงหน้าเฉลี่ย ${fmtLead(s.avg_lead_hours)}`);
+  if (!s.total) return ["ไม่มีคำขอในรอบระยะเวลานี้"];
+  if (outRow) out.push(`มีคำขอที่อยู่นอกขอบข่ายงานของกลุ่มบริหารทั่วไป จำนวน ${outRow.n} รายการ จากทั้งสิ้น ${s.total} รายการ (ร้อยละ ${Math.round(outRow.n / s.total * 100)}) คิดเป็นเวลาประมาณ ${fmtMin(outRow.minutes)} ในจำนวนนี้เจ้าหน้าที่รับดำเนินการ ${fmtMin(s.est_minutes_out_of_scope_accepted)}`);
+  if (partRow) out.push(`มีคำขอที่เกี่ยวข้องบางส่วน (งานสนับสนุนกลุ่มงานอื่น) จำนวน ${partRow.n} รายการ คิดเป็นเวลาประมาณ ${fmtMin(partRow.minutes)}`);
+  out.push(`ภาระงานที่รับดำเนินการ ${fmtMin(s.est_minutes_accepted)} เทียบกับอัตรากำลัง ${fmtMin(rep.capacity_minutes)} (${rep.working_days} วันทำการ) คิดเป็นร้อยละ ${Math.round(s.utilization * 100)}${s.utilization > 1 ? " ซึ่งเกินอัตรากำลังของเจ้าหน้าที่ ควรพิจารณาจัดสรรภาระงานหรืออัตรากำลังเพิ่มเติม" : s.utilization > 0.85 ? " ซึ่งใกล้เต็มอัตรากำลัง" : ""}`);
+  if (s.rush) out.push(`มีคำขอที่ยื่นกระชั้นชิดกว่าระยะเวลาที่กำหนด จำนวน ${s.rush} รายการ (ร้อยละ ${Math.round(s.rush / s.total * 100)}) ระยะเวลายื่นล่วงหน้าเฉลี่ย ${fmtLead(s.avg_lead_hours)}`);
   const topOut = [...rep.by_requester_department].filter((r) => r.out_n > 0).sort((a, b) => b.out_n - a.out_n)[0];
-  if (topOut) out.push(`กลุ่มงานที่ส่งคำขอนอกขอบข่ายมากที่สุด: ${topOut.k} (${topOut.out_n} รายการ) — ควรประสานให้ใช้เจ้าหน้าที่/ช่องทางของกลุ่มงานนั้น`);
-  if (s.done) out.push(`ดำเนินการเสร็จ ${s.done} รายการ ตรงเวลา ${pct(s.on_time_rate)}`);
+  if (topOut) out.push(`กลุ่มงานที่ยื่นคำขอนอกขอบข่ายงานมากที่สุด ได้แก่ ${topOut.k} (${topOut.out_n} รายการ) ควรประสานให้ใช้บุคลากรหรือช่องทางของกลุ่มงานดังกล่าว`);
+  if (s.done) out.push(`ดำเนินการแล้วเสร็จ ${s.done} รายการ เป็นไปตามกำหนดร้อยละ ${Math.round(s.on_time_rate * 100)}`);
   return out;
 }
 

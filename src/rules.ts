@@ -2,12 +2,23 @@
 
 export type Relevance = "in_scope" | "partial" | "out_of_scope";
 export type Priority = "urgent" | "high" | "normal" | "low";
+/** ชั้นความเร็วตามระเบียบสำนักนายกรัฐมนตรีว่าด้วยงานสารบรรณ (ผู้ยื่นคำขอระบุ) */
+export type SpeedClass = "normal" | "urgent" | "very_urgent" | "most_urgent";
+export const SPEED_CLASSES: { key: SpeedClass; label: string }[] = [
+  { key: "normal", label: "ปกติ" },
+  { key: "urgent", label: "ด่วน" },
+  { key: "very_urgent", label: "ด่วนมาก" },
+  { key: "most_urgent", label: "ด่วนที่สุด" },
+];
 
 export interface ScreenInput {
   title: string;
   detail: string;
   taskType: string;
   quantity: number | null;
+  quantityUnit?: string;
+  speedClass?: SpeedClass;
+  orderedBy?: string;
   forDepartment: string;
   requesterDepartment: string;
   requesterPosition: string;
@@ -30,17 +41,17 @@ export interface ScreenResult {
 }
 
 export const TASK_TYPES: { key: string; label: string; scope: Relevance; minutes: number }[] = [
-  { key: "saraban_inout", label: "ลงรับ-ส่งหนังสือราชการ (งานสารบรรณ)", scope: "in_scope", minutes: 20 },
-  { key: "official_letter", label: "ร่าง/พิมพ์หนังสือราชการของโรงเรียน", scope: "in_scope", minutes: 45 },
-  { key: "order_announce", label: "จัดทำคำสั่ง/ประกาศโรงเรียน", scope: "in_scope", minutes: 45 },
-  { key: "meeting", label: "เตรียมประชุม/บันทึกรายงานการประชุมของโรงเรียน", scope: "in_scope", minutes: 90 },
-  { key: "pr", label: "ประชาสัมพันธ์งานของโรงเรียน", scope: "in_scope", minutes: 40 },
-  { key: "facility", label: "ขอใช้อาคารสถานที่/ยานพาหนะ/โสตฯ", scope: "in_scope", minutes: 15 },
-  { key: "doc_search", label: "ค้นหา/สำเนาเอกสารราชการที่เก็บไว้", scope: "in_scope", minutes: 20 },
-  { key: "copy_scan", label: "ถ่ายเอกสาร/สแกน/เข้าเล่ม", scope: "partial", minutes: 15 },
-  { key: "typing_other", label: "พิมพ์งาน/จัดทำเอกสารของกลุ่มงานอื่น/โครงการ", scope: "partial", minutes: 60 },
-  { key: "personal", label: "งานส่วนบุคคล (ผลงาน/เอกสารการสอนของตนเอง)", scope: "out_of_scope", minutes: 60 },
-  { key: "other", label: "อื่น ๆ", scope: "partial", minutes: 30 },
+  { key: "saraban_inout", label: "งานสารบรรณ: ลงทะเบียนรับ-ส่งหนังสือราชการ", scope: "in_scope", minutes: 20 },
+  { key: "official_letter", label: "จัดทำ/ร่างหนังสือราชการของสถานศึกษา", scope: "in_scope", minutes: 45 },
+  { key: "order_announce", label: "จัดทำคำสั่ง/ประกาศของสถานศึกษา", scope: "in_scope", minutes: 45 },
+  { key: "meeting", label: "จัดเตรียมการประชุมและจัดทำรายงานการประชุม", scope: "in_scope", minutes: 90 },
+  { key: "pr", label: "ประชาสัมพันธ์งานของสถานศึกษา", scope: "in_scope", minutes: 40 },
+  { key: "facility", label: "ขอใช้อาคารสถานที่ ยานพาหนะ หรือโสตทัศนูปกรณ์", scope: "in_scope", minutes: 15 },
+  { key: "doc_search", label: "ค้นหาและสำเนาเอกสารราชการที่จัดเก็บ", scope: "in_scope", minutes: 20 },
+  { key: "copy_scan", label: "ถ่ายสำเนา สแกน หรือเข้าเล่มเอกสาร", scope: "partial", minutes: 15 },
+  { key: "typing_other", label: "จัดพิมพ์เอกสารของกลุ่มงานอื่นหรือโครงการ", scope: "partial", minutes: 60 },
+  { key: "personal", label: "งานเฉพาะบุคคล (ผลงานหรือเอกสารการสอนของตนเอง)", scope: "out_of_scope", minutes: 60 },
+  { key: "other", label: "อื่น ๆ (โปรดระบุในรายละเอียด)", scope: "partial", minutes: 30 },
 ];
 
 const IN_SCOPE_KW = [
@@ -77,7 +88,7 @@ export function screenByRules(i: ScreenInput): ScreenResult {
   const inHits = includesAny(text, IN_SCOPE_KW);
   if (inHits.length) {
     score += 10 * Math.min(inHits.length, 2);
-    reasons.push(`พบคำที่เกี่ยวกับงานบริหารทั่วไป: ${inHits.slice(0, 3).join(", ")}`);
+    reasons.push(`เนื้อหาเกี่ยวข้องกับภารกิจกลุ่มบริหารทั่วไป ได้แก่ ${inHits.slice(0, 3).join(", ")}`);
     refs.push("ขอบข่ายงานกลุ่มบริหารทั่วไป");
     if (relevance === "partial" && i.forDepartment === "กลุ่มบริหารทั่วไป") relevance = "in_scope";
   }
@@ -96,17 +107,17 @@ export function screenByRules(i: ScreenInput): ScreenResult {
   }
 
   const personal = includesAny(text, PERSONAL_KW);
-  if (personal.length || i.forDepartment.startsWith("งานส่วนตัว") || type.key === "personal") {
+  if (personal.length || i.forDepartment.startsWith("งานส่วนตัว") || i.forDepartment.startsWith("งานเฉพาะบุคคล") || type.key === "personal") {
     relevance = "out_of_scope";
     score = Math.min(score, 10);
-    owner = "ผู้ขอดำเนินการเอง";
-    reasons.push("เป็นงานส่วนบุคคล ไม่ใช่ภาระงานของเจ้าหน้าที่กลุ่มบริหารทั่วไป");
+    owner = "ผู้ยื่นคำขอดำเนินการเอง";
+    reasons.push("เป็นงานเฉพาะบุคคล มิใช่ภาระงานของเจ้าหน้าที่กลุ่มบริหารทั่วไป");
   }
 
   if (i.forDepartment && i.forDepartment !== "กลุ่มบริหารทั่วไป" && relevance === "in_scope" && !inHits.length) {
     relevance = "partial";
     owner = i.forDepartment;
-    reasons.push(`งานนี้ทำให้ ${i.forDepartment}`);
+    reasons.push(`เป็นงานของ${i.forDepartment}`);
   }
 
   score = Math.max(0, Math.min(100, score));
@@ -114,7 +125,9 @@ export function screenByRules(i: ScreenInput): ScreenResult {
   // ลำดับความสำคัญ
   let priority: Priority = "normal";
   const urgentHits = includesAny(text, URGENT_KW);
-  if (urgentHits.length && relevance !== "out_of_scope") priority = "urgent";
+  const sc = i.speedClass ?? "normal";
+  if ((urgentHits.length || sc === "most_urgent") && relevance !== "out_of_scope") priority = "urgent";
+  else if ((sc === "very_urgent" || sc === "urgent") && relevance === "in_scope") priority = "high";
   else if (i.leadHours < 24 && relevance === "in_scope") priority = "high";
   if (relevance === "out_of_scope") priority = "low";
   else if (relevance === "partial" && priority === "normal") priority = "low";
@@ -126,10 +139,10 @@ export function screenByRules(i: ScreenInput): ScreenResult {
 
   const advice: string[] = [];
   if (i.leadHours < i.minLeadHours)
-    advice.push(`แจ้งล่วงหน้าเพียง ${i.leadHours.toFixed(1)} ชม. น้อยกว่าข้อตกลง ${i.minLeadHours} ชม.` +
-      (relevance === "in_scope" ? " (งานในขอบข่าย ดำเนินการตามความเร่งด่วน)" : " ต้องให้หัวหน้ากลุ่มพิจารณา"));
-  if (relevance === "out_of_scope") advice.push(`แนะนำให้ประสาน ${owner}`);
-  if (relevance === "partial") advice.push("รับได้เมื่อภาระงานหลักไม่ล้น และควรได้รับความเห็นชอบจากหัวหน้ากลุ่ม");
+    advice.push(`ยื่นคำขอล่วงหน้าเพียง ${i.leadHours.toFixed(1)} ชั่วโมง น้อยกว่าที่กำหนด (${i.minLeadHours} ชั่วโมง)` +
+      (relevance === "in_scope" ? " เนื่องจากเป็นงานในขอบข่าย ให้ดำเนินการตามความเร่งด่วน" : " จึงต้องเสนอหัวหน้ากลุ่มบริหารทั่วไปพิจารณา"));
+  if (relevance === "out_of_scope") advice.push(`ควรประสาน${owner}เพื่อดำเนินการ`);
+  if (relevance === "partial") advice.push("รับดำเนินการได้เมื่อไม่กระทบภาระงานหลัก และควรได้รับความเห็นชอบจากหัวหน้ากลุ่ม");
 
   return {
     relevance,
@@ -140,7 +153,7 @@ export function screenByRules(i: ScreenInput): ScreenResult {
     references: [...new Set(refs)],
     suggested_owner: owner,
     est_minutes: minutes,
-    advice: advice.join(" • ") || "อยู่ในขอบข่ายงาน ดำเนินการตามลำดับคิว",
+    advice: advice.join(" • ") || "อยู่ในขอบข่ายงาน ให้ดำเนินการตามลำดับความสำคัญ",
     source: "rules",
   };
 }

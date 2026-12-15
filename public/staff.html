@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>คิวงาน — กลุ่มบริหารทั่วไป</title>
+<title>ทะเบียนคำขอ — กลุ่มบริหารทั่วไป</title>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
 <main>
   <section class="card hidden" id="loginCard" style="max-width:420px;margin:40px auto">
-    <h2>เข้าสู่ระบบเจ้าหน้าที่สำนักงาน</h2>
+    <h2>เข้าสู่ระบบสำหรับเจ้าหน้าที่</h2>
     <form id="loginForm">
       <label>รหัสผ่านผู้ดูแลระบบ</label><input name="pin" type="password" required autocomplete="current-password" autofocus>
-      <details class="small" style="margin-top:8px"><summary>เข้าด้วยบัญชีอื่น</summary>
+      <details class="small" style="margin-top:8px"><summary>เข้าสู่ระบบด้วยบัญชีอื่น</summary>
         <label>ชื่อผู้ใช้</label><input name="username" value="admin" autocomplete="username"></details>
       <div class="error" id="loginErr"></div>
       <div class="actions"><button class="primary">เข้าสู่ระบบ</button></div>
@@ -22,26 +22,26 @@
 
   <div id="app" class="hidden">
     <div class="row" style="align-items:center">
-      <h1 style="margin:0">คิวงาน</h1>
-      <div style="text-align:right" class="small">สวัสดี <b id="who"></b> <button id="logout" class="small">ออกจากระบบ</button></div>
+      <h1 style="margin:0">ทะเบียนคำขอรับบริการ</h1>
+      <div style="text-align:right" class="small">ผู้ใช้งาน: <b id="who"></b> <button id="logout" class="small">ออกจากระบบ</button></div>
     </div>
     <div class="grid kpi" style="margin:14px 0">
-      <div class="card kpi"><div class="l">ภาระงานคงค้าง + เสร็จวันนี้</div><div class="v" id="loadV">-</div>
+      <div class="card kpi"><div class="l">ภาระงานคงค้างและที่ดำเนินการวันนี้</div><div class="v" id="loadV">-</div>
         <div class="meter" id="loadMeter"><span></span></div><div class="small muted" id="loadNote"></div></div>
       <div class="card kpi"><div class="l">⏳ รอพิจารณา</div><div class="v" id="kPending">-</div></div>
-      <div class="card kpi"><div class="l">🛡️ รอหัวหน้ากลุ่มอนุมัติ</div><div class="v" id="kHead">-</div></div>
-      <div class="card kpi"><div class="l">⛔ ด่วนที่สุด/ด่วน ที่ยังเปิดอยู่</div><div class="v" id="kUrgent">-</div></div>
+      <div class="card kpi"><div class="l">🛡️ รอหัวหน้ากลุ่มพิจารณา</div><div class="v" id="kHead">-</div></div>
+      <div class="card kpi"><div class="l">⛔ คำขอเร่งด่วนที่ยังไม่แล้วเสร็จ</div><div class="v" id="kUrgent">-</div></div>
     </div>
     <div class="card">
       <div class="tabs" id="tabs">
-        <button data-s="open" class="on">งานที่เปิดอยู่</button>
-        <button data-s="head">รอหัวหน้าอนุมัติ</button>
-        <button data-s="active">รับแล้ว/กำลังทำ</button>
-        <button data-s="closed">ปิดแล้ว</button>
+        <button data-s="open" class="on">ระหว่างดำเนินการ</button>
+        <button data-s="head">รอหัวหน้ากลุ่มพิจารณา</button>
+        <button data-s="active">รับดำเนินการแล้ว</button>
+        <button data-s="closed">สิ้นสุดแล้ว</button>
         <button data-s="all">ทั้งหมด</button>
       </div>
       <div style="overflow-x:auto"><table>
-        <thead><tr><th>เลขที่</th><th>เรื่อง / ผู้ขอ</th><th>ต้องการ</th><th>ขอบข่าย</th><th>ความสำคัญ</th><th class="num">ประมาณ</th><th>สถานะ</th></tr></thead>
+        <thead><tr><th>เลขที่คำขอ</th><th>เรื่อง / ผู้ยื่นคำขอ</th><th>กำหนดรับงาน</th><th>ขอบข่ายงาน</th><th>ลำดับความสำคัญ</th><th class="num">เวลาโดยประมาณ</th><th>สถานะ</th></tr></thead>
         <tbody id="qBody"></tbody>
       </table></div>
       <p class="muted small" id="qEmpty"></p>
@@ -72,7 +72,7 @@ async function init() {
   }
   $("#loginCard").classList.add("hidden");
   $("#app").classList.remove("hidden");
-  $("#who").textContent = `${me.display_name} (${{ staff: "เจ้าหน้าที่", head: "หัวหน้ากลุ่ม", admin: "ผู้ดูแลระบบ" }[me.role]})`;
+  $("#who").textContent = `${me.display_name} (${{ staff: "เจ้าหน้าที่", head: "หัวหน้ากลุ่ม", admin: "เจ้าหน้าที่ผู้ดูแลระบบ" }[me.role]})`;
   await load();
 }
 
@@ -90,12 +90,12 @@ async function load() {
   $("#kUrgent").textContent = openItems.filter((r) => ["urgent", "high"].includes(r.ai_priority)).length;
 
   $("#qBody").innerHTML = q.items.map((r) => `<tr class="click" data-id="${r.id}">
-    <td>${esc(r.code)}${r.needs_head_approval && r.status === "pending" ? `<div class="small">🛡️ รอหัวหน้า</div>` : ""}</td>
+    <td>${esc(r.code)}${r.needs_head_approval && r.status === "pending" ? `<div class="small">🛡️ รอพิจารณา</div>` : ""}</td>
     <td><b>${esc(r.title)}</b><div class="small muted">${esc(r.requester_name)} · ${esc(r.requester_department || "")} → ${esc(r.for_department || "")}</div></td>
-    <td class="small">${fmtDT(r.due_at)}${r.is_rush ? `<div>⚠️ กระชั้นชิด (${fmtLead(r.lead_hours)})</div>` : ""}</td>
+    <td class="small">${fmtDT(r.due_at)}${r.is_rush ? `<div>⚠️ ยื่นกระชั้นชิด (${fmtLead(r.lead_hours)})</div>` : ""}</td>
     <td>${relTag(r.ai_relevance)}</td><td>${priTag(r.ai_priority)}</td>
     <td class="num">${fmtMin(r.ai_est_minutes)}</td><td>${statusTag(r.status)}</td></tr>`).join("");
-  $("#qEmpty").textContent = q.items.length ? "" : "ไม่มีรายการ";
+  $("#qEmpty").textContent = q.items.length ? "" : "ไม่มีรายการคำขอ";
 }
 
 async function openDetail(id) {
@@ -106,45 +106,47 @@ async function openDetail(id) {
   const can = (s) => s.includes(r.status);
   $("#dBody").innerHTML = `
     <dl class="kv">
-      <dt>ใคร</dt><dd>${esc(r.requester_name)} ${r.requester_position ? `(${esc(r.requester_position)})` : ""} · ${esc(r.requester_department || "")} ${r.requester_phone ? `· โทร ${esc(r.requester_phone)}` : ""}</dd>
-      <dt>ทำอะไร</dt><dd>${esc(meta.task_types.find((t) => t.key === r.task_type)?.label || r.task_type)}<br>${esc(r.detail || "")}${r.quantity ? `<br>จำนวน ${r.quantity}` : ""}</dd>
-      <dt>ให้กลุ่มงานไหน</dt><dd>${esc(r.for_department || "")}</dd>
-      <dt>สั่งเมื่อไหร่</dt><dd>${fmtDT(r.ordered_at)}</dd>
-      <dt>เอาเมื่อไหร่</dt><dd>${fmtDT(r.due_at)} <span class="muted">(ล่วงหน้า ${fmtLead(r.lead_hours)})</span> ${r.is_rush ? "⚠️ กระชั้นชิด" : ""}</dd>
-      <dt>คลังเอกสาร</dt><dd><a href="/archive.html?q=${encodeURIComponent(r.title)}" target="_blank">🔎 ค้นหนังสือ/ตัวอย่างที่เกี่ยวข้อง</a></dd>
-      ${r.doc_link ? `<dt>ไฟล์</dt><dd><a href="${esc(r.doc_link)}" target="_blank" rel="noopener noreferrer">เปิดลิงก์</a></dd>` : ""}
+      <dt>ผู้ยื่นคำขอ</dt><dd>${esc(r.requester_name)} ${r.requester_position ? `(${esc(r.requester_position)})` : ""} · ${esc(r.requester_department || "")} ${r.requester_phone ? `· โทร ${esc(r.requester_phone)}` : ""}</dd>
+      <dt>ประเภทงาน/รายละเอียด</dt><dd>${esc(meta.task_types.find((t) => t.key === r.task_type)?.label || r.task_type)}<br>${esc(r.detail || "")}${r.quantity ? `<br>จำนวน ${r.quantity} ${esc(r.quantity_unit || "")}` : ""}</dd>
+      <dt>กลุ่มงานเจ้าของเรื่อง</dt><dd>${esc(r.for_department || "")}</dd>
+      <dt>ผู้สั่งการ/ผู้มอบหมาย</dt><dd>${esc(r.ordered_by || "-")}</dd>
+      <dt>ชั้นความเร็ว</dt><dd>${esc(meta.speed_classes.find((s) => s.key === r.speed_class)?.label || "ปกติ")}</dd>
+      <dt>วันเวลาที่ยื่นคำขอ</dt><dd>${fmtDT(r.ordered_at)}</dd>
+      <dt>กำหนดรับงาน</dt><dd>${fmtDT(r.due_at)} <span class="muted">(ยื่นล่วงหน้า ${fmtLead(r.lead_hours)})</span> ${r.is_rush ? "⚠️ ยื่นกระชั้นชิด" : ""}</dd>
+      <dt>คลังเอกสาร</dt><dd><a href="/archive.html?q=${encodeURIComponent(r.title)}" target="_blank">🔎 สืบค้นหนังสือหรือตัวอย่างที่เกี่ยวข้อง</a></dd>
+      ${r.doc_link ? `<dt>เอกสารประกอบ</dt><dd><a href="${esc(r.doc_link)}" target="_blank" rel="noopener noreferrer">เปิดเอกสาร</a></dd>` : ""}
     </dl>
     <div class="ai-box">
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${relTag(r.ai_relevance)} ${priTag(r.ai_priority)}
-        <span class="tag">คะแนนความเกี่ยวข้อง ${r.ai_relevance_score ?? "-"}/100</span><span class="tag">⏱ ${fmtMin(r.ai_est_minutes)}</span></div>
-      <div><b>หมวดงาน:</b> ${esc(r.ai_category)}</div>
+        <span class="tag">ระดับความเกี่ยวข้อง ${r.ai_relevance_score ?? "-"}/100</span><span class="tag">⏱ ${fmtMin(r.ai_est_minutes)}</span></div>
+      <b>ผลการตรวจสอบเบื้องต้น</b><div><b>หมวดงาน:</b> ${esc(r.ai_category)}</div>
       <div><b>เหตุผล:</b> ${esc(r.ai_reason)}</div>
-      <div><b>ผู้รับผิดชอบที่เหมาะสม:</b> ${esc(r.ai_suggested_owner)}</div>
+      <div><b>หน่วยงานที่ควรรับผิดชอบ:</b> ${esc(r.ai_suggested_owner)}</div>
       <div><b>ข้อเสนอแนะ:</b> ${esc(r.ai_advice)}</div>
-      ${refs.length ? `<div class="small"><b>อ้างอิง:</b> ${refs.map(esc).join(" · ")}</div>` : ""}
-      <div class="small muted">ที่มา: ${r.ai_source === "claude" ? "AI (Claude)" : "ระบบกฎพื้นฐาน"}</div>
+      ${refs.length ? `<div class="small"><b>เอกสารอ้างอิง:</b> ${refs.map(esc).join(" · ")}</div>` : ""}
+      <div class="small muted">ตรวจสอบโดย: ${r.ai_source === "claude" ? "ระบบปัญญาประดิษฐ์ (AI)" : "เกณฑ์พื้นฐานของระบบ"}</div>
     </div>
-    ${r.needs_head_approval && r.status === "pending" && isHead ? `<div class="notice warn">🛡️ งานนี้<b>อยู่นอกขอบข่าย/กระชั้นชิด</b> — ไม่จำเป็นต้องรับเอง ใช้ "ส่งต่อ" หรือ "ไม่รับงาน" พร้อมเหตุผลได้ ถ้าจะรับ ต้องระบุในหมายเหตุว่า<b>ใครเป็นผู้อนุมัติ</b> (หัวหน้ากลุ่ม/ผู้บริหาร) เพื่อเก็บเป็นหลักฐาน</div>` : ""}
-    ${r.needs_head_approval && r.status === "pending" && !isHead ? `<div class="notice warn">🛡️ คำขอนี้ต้องให้หัวหน้ากลุ่มบริหารทั่วไปอนุมัติก่อน เจ้าหน้าที่ไม่ต้องตัดสินใจเอง สามารถแจ้งผู้ขอว่า "อยู่ระหว่างหัวหน้ากลุ่มพิจารณาในระบบ"</div>` : ""}
+    ${r.needs_head_approval && r.status === "pending" && isHead ? `<div class="notice warn">🛡️ คำขอนี้<b>อยู่นอกขอบข่ายงานหรือยื่นกระชั้นชิด</b> ท่านไม่จำเป็นต้องรับดำเนินการ สามารถเลือก "ส่งต่อกลุ่มงานที่รับผิดชอบ" หรือ "ไม่รับดำเนินการ" พร้อมระบุเหตุผล หากจะรับดำเนินการ ให้ระบุ<b>ชื่อผู้อนุมัติ</b> (หัวหน้ากลุ่มบริหารทั่วไปหรือผู้บริหาร) ในบันทึกการพิจารณาเพื่อเป็นหลักฐาน</div>` : ""}
+    ${r.needs_head_approval && r.status === "pending" && !isHead ? `<div class="notice warn">🛡️ คำขอนี้ต้องได้รับความเห็นชอบจากหัวหน้ากลุ่มบริหารทั่วไปก่อน เจ้าหน้าที่ไม่ต้องพิจารณาเอง และสามารถแจ้งผู้ยื่นคำขอว่า "คำขออยู่ระหว่างการพิจารณาของหัวหน้ากลุ่มในระบบ"</div>` : ""}
     ${r.decision_note ? `<div class="notice"><b>บันทึกการพิจารณา:</b> ${esc(r.decision_note)} <span class="small muted">— ${esc(r.decision_by_name || "")} ${fmtDT(r.decided_at)}</span></div>` : ""}
-    <label>หมายเหตุ / เหตุผล <span class="hint">(จำเป็นเมื่อไม่รับหรือส่งต่อ — ผู้ขอจะเห็นข้อความนี้)</span></label>
+    <label>บันทึกการพิจารณา <span class="hint">(จำเป็นเมื่อไม่รับดำเนินการหรือส่งต่อ ผู้ยื่นคำขอจะเห็นข้อความนี้)</span></label>
     <textarea id="aNote"></textarea>
     <div class="actions">
-      ${can(["pending"]) && (!r.needs_head_approval || isHead) ? `<button class="primary" data-a="accept">รับงาน</button>` : ""}
-      ${can(["pending", "accepted"]) ? `<button data-a="redirect">ส่งต่อกลุ่มงานที่รับผิดชอบ</button><button class="danger" data-a="reject">ไม่รับงาน</button>` : ""}
-      ${can(["accepted"]) ? `<button class="primary" data-a="start">เริ่มทำ</button>` : ""}
-      ${can(["accepted", "in_progress"]) ? `<input id="aMin" type="number" min="1" placeholder="ใช้เวลาจริง (นาที)" style="max-width:190px"><button class="primary" data-a="done">ทำเสร็จแล้ว</button>` : ""}
+      ${can(["pending"]) && (!r.needs_head_approval || isHead) ? `<button class="primary" data-a="accept">รับดำเนินการ</button>` : ""}
+      ${can(["pending", "accepted"]) ? `<button data-a="redirect">ส่งต่อกลุ่มงานที่รับผิดชอบ</button><button class="danger" data-a="reject">ไม่รับดำเนินการ</button>` : ""}
+      ${can(["accepted"]) ? `<button class="primary" data-a="start">เริ่มดำเนินการ</button>` : ""}
+      ${can(["accepted", "in_progress"]) ? `<input id="aMin" type="number" min="1" placeholder="เวลาที่ใช้จริง (นาที)" style="max-width:190px"><button class="primary" data-a="done">ดำเนินการแล้วเสร็จ</button>` : ""}
     </div>
-    ${isHead ? `<details style="margin-top:14px"><summary>หัวหน้ากลุ่ม: ปรับผลคัดกรอง / ให้ AI วิเคราะห์ใหม่</summary>
+    ${isHead ? `<details style="margin-top:14px"><summary>ปรับผลการตรวจสอบ / ให้ระบบตรวจสอบใหม่</summary>
       <div class="row">
-        <div><label>ขอบข่าย</label><select id="oRel"><option value="">(คงเดิม)</option>${Object.entries(REL).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select></div>
-        <div><label>ความสำคัญ</label><select id="oPri"><option value="">(คงเดิม)</option>${Object.entries(PRI).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select></div>
-        <div><label>เวลาประมาณ (นาที)</label><input id="oMin" type="number" min="1"></div>
+        <div><label>ขอบข่ายงาน</label><select id="oRel"><option value="">(คงเดิม)</option>${Object.entries(REL).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select></div>
+        <div><label>ลำดับความสำคัญ</label><select id="oPri"><option value="">(คงเดิม)</option>${Object.entries(PRI).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join("")}</select></div>
+        <div><label>เวลาโดยประมาณ (นาที)</label><input id="oMin" type="number" min="1"></div>
       </div>
-      <div class="actions"><button data-a="override">บันทึกการปรับ</button><button data-a="rescreen">ให้ AI วิเคราะห์ใหม่</button></div>
+      <div class="actions"><button data-a="override">บันทึกการปรับปรุง</button><button data-a="rescreen">ตรวจสอบด้วย AI อีกครั้ง</button></div>
     </details>` : ""}
     <div class="error" id="aErr"></div>
-    <h3 style="margin-top:14px">ประวัติ</h3>
+    <h3 style="margin-top:14px">ประวัติการดำเนินการ</h3>
     <ul class="timeline">${r.events.map((e) => `<li>${fmtDT(e.at)} — ${esc(e.actor)}: ${esc(e.action)} ${e.note ? `(${esc(e.note)})` : ""}</li>`).join("")}</ul>`;
   $("#dBody").onclick = async (e) => {
     const a = e.target.dataset.a;

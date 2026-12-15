@@ -3,70 +3,101 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ส่งคำขอใช้งาน — กลุ่มบริหารทั่วไป</title>
+<title>แบบคำขอรับบริการงานธุรการ — กลุ่มบริหารทั่วไป</title>
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
 <main>
-  <h1>ส่งคำขอให้เจ้าหน้าที่กลุ่มบริหารทั่วไป</h1>
-  <div class="notice">
-    ทุกงานที่ขอให้เจ้าหน้าที่ช่วยต้องบันทึกผ่านระบบนี้ เพื่อจัดลำดับงานอย่างเป็นธรรม
-    ระบบจะตรวจว่างานอยู่ในขอบข่ายของกลุ่มบริหารทั่วไปหรือไม่ และแจ้งผลการพิจารณาให้ทราบ
-    <br><span class="small muted">ควรแจ้งล่วงหน้าอย่างน้อย <b id="minLead">24</b> ชั่วโมง — งานนอกขอบข่าย หรืองานกระชั้นชิดที่ไม่ใช่งานราชการในขอบข่าย จะต้องผ่านหัวหน้ากลุ่มบริหารทั่วไปก่อน</span>
+  <div class="form-head">
+    <h1>แบบคำขอรับบริการงานธุรการ</h1>
+    <div class="muted">กลุ่มบริหารทั่วไป <span id="schoolLine"></span></div>
   </div>
 
-  <!-- ลงทะเบียน -->
+  <div class="notice">
+    <b>คำชี้แจง</b>
+    <ol class="small" style="margin:6px 0 0;padding-left:20px">
+      <li>การขอรับบริการจากเจ้าหน้าที่กลุ่มบริหารทั่วไป ให้ยื่นคำขอผ่านระบบนี้เท่านั้น</li>
+      <li>ให้ยื่นคำขอล่วงหน้าไม่น้อยกว่า <b id="minLead">24</b> ชั่วโมง (1 วันทำการ) ก่อนกำหนดวันที่ต้องการรับงาน</li>
+      <li>คำขอที่อยู่นอกขอบข่ายงานของกลุ่มบริหารทั่วไป หรือยื่นกระชั้นชิดโดยมิใช่งานในขอบข่าย จะเสนอหัวหน้ากลุ่มบริหารทั่วไปพิจารณาก่อนดำเนินการ</li>
+      <li>ผู้ยื่นคำขอสามารถติดตามผลการพิจารณาได้ที่ "ทะเบียนคำขอของข้าพเจ้า" ท้ายแบบนี้</li>
+    </ol>
+    <div class="small muted" style="margin-top:6px">ช่องที่มีเครื่องหมาย <span class="req">*</span> จำเป็นต้องกรอก</div>
+  </div>
+
+  <!-- ส่วนที่ 1 -->
   <section class="card hidden" id="regCard">
-    <h2>1) ลงทะเบียนผู้ขอ (ครั้งแรกครั้งเดียว)</h2>
+    <h2>ส่วนที่ 1 ข้อมูลผู้ยื่นคำขอ</h2>
+    <p class="small muted">ลงทะเบียนเพียงครั้งแรกครั้งเดียว ระบบจะจดจำข้อมูลไว้ในอุปกรณ์นี้</p>
     <form id="regForm">
       <div class="row">
-        <div><label>ชื่อ-สกุล</label><input name="full_name" required minlength="3" autocomplete="name"></div>
-        <div><label>ตำแหน่ง</label><input name="position" placeholder="เช่น ครู คศ.2, รองผู้อำนวยการ"></div>
+        <div><label>1.1 ชื่อ-นามสกุล <span class="req">*</span></label><input name="full_name" required minlength="3" autocomplete="name" placeholder="นาย/นาง/นางสาว ชื่อ นามสกุล"></div>
+        <div><label>1.2 ตำแหน่ง/วิทยฐานะ</label><input name="position" placeholder="เช่น ครู วิทยฐานะครูชำนาญการ, รองผู้อำนวยการสถานศึกษา"></div>
       </div>
       <div class="row">
-        <div><label>สังกัดกลุ่มงาน</label><select name="department_id" required class="deptSelect"></select></div>
-        <div><label>เบอร์โทรติดต่อ <span class="hint">(ไม่บังคับ)</span></label><input name="phone" inputmode="tel"></div>
+        <div><label>1.3 กลุ่มงานที่สังกัด <span class="req">*</span></label><select name="department_id" required class="deptSelect"></select></div>
+        <div><label>1.4 หมายเลขโทรศัพท์ที่ติดต่อได้</label><input name="phone" inputmode="tel" placeholder="0XX-XXX-XXXX"></div>
       </div>
       <div class="error" id="regErr"></div>
-      <div class="actions"><button class="primary">ลงทะเบียน</button></div>
+      <div class="actions"><button class="primary">บันทึกข้อมูลผู้ยื่นคำขอ</button></div>
     </form>
   </section>
 
-  <!-- ฟอร์มคำขอ -->
+  <!-- ส่วนที่ 2-3 -->
   <section class="card hidden" id="reqCard">
     <div class="row" style="align-items:center">
-      <h2 style="margin:0">2) แบบคำขอใช้งาน</h2>
-      <div class="small muted" style="text-align:right">ผู้ขอ: <b id="meName"></b> <a href="#" id="switchUser">(ไม่ใช่ฉัน)</a></div>
+      <h2 style="margin:0">ส่วนที่ 2 รายละเอียดคำขอ</h2>
+      <div class="small muted" style="text-align:right">ผู้ยื่นคำขอ: <b id="meName"></b> <a href="#" id="switchUser">(เปลี่ยนผู้ยื่นคำขอ)</a></div>
     </div>
     <form id="reqForm">
-      <label>ทำอะไร — ประเภทงาน</label>
+      <label>2.1 ประเภทงานที่ขอรับบริการ <span class="req">*</span></label>
       <select name="task_type" id="taskType" required></select>
-      <label>เรื่อง <span class="hint">(สรุปสั้น ๆ)</span></label>
-      <input name="title" required maxlength="200" placeholder="เช่น ร่างหนังสือเชิญประชุมผู้ปกครอง">
-      <label>รายละเอียด / ใช้ทำอะไร</label>
-      <textarea name="detail" maxlength="3000" placeholder="อธิบายงาน วัตถุประสงค์ ผู้ที่สั่งการ (ถ้ามี) และสิ่งที่ต้องการได้รับ"></textarea>
+
+      <label>2.2 เรื่อง <span class="req">*</span> <span class="hint">(ระบุชื่อเรื่องโดยย่อ)</span></label>
+      <input name="title" required maxlength="200" placeholder="เช่น ขอให้จัดทำหนังสือเชิญประชุมผู้ปกครองนักเรียน ภาคเรียนที่ 2/2569">
+
+      <label>2.3 รายละเอียดและวัตถุประสงค์</label>
+      <textarea name="detail" maxlength="3000" placeholder="ระบุรายละเอียดของงาน วัตถุประสงค์ในการนำไปใช้ และสิ่งที่ต้องการได้รับ"></textarea>
+
       <div class="row">
-        <div><label>ให้กลุ่มงานไหน — งานนี้เป็นของ</label><select name="for_department_id" required class="deptSelect"></select></div>
-        <div><label>จำนวน <span class="hint">(แผ่น/ชุด/ฉบับ)</span></label><input name="quantity" type="number" min="0" max="100000"></div>
+        <div><label>2.4 กลุ่มงานเจ้าของเรื่อง <span class="req">*</span> <span class="hint">(งานนี้เป็นภารกิจของกลุ่มงานใด)</span></label>
+          <select name="for_department_id" required class="deptSelect"></select></div>
+        <div><label>2.5 ผู้สั่งการ/ผู้มอบหมาย <span class="hint">(ถ้ามี)</span></label>
+          <input name="ordered_by" maxlength="120" placeholder="เช่น ผู้อำนวยการสถานศึกษา, รองผู้อำนวยการกลุ่มบริหารวิชาการ"></div>
       </div>
+
       <div class="row">
-        <div><label>สั่งเมื่อไหร่</label><input id="orderedAt" disabled></div>
-        <div><label>ต้องการรับงานเมื่อไหร่</label><input name="due_at" id="dueAt" type="datetime-local" required></div>
+        <div><label>2.6 ชั้นความเร็ว <span class="req">*</span> <span class="hint">(ตามระเบียบงานสารบรรณ)</span></label>
+          <select name="speed_class" id="speedClass" required></select></div>
+        <div><label>2.7 จำนวน</label><input name="quantity" type="number" min="0" max="100000"></div>
+        <div><label>หน่วยนับ</label>
+          <select name="quantity_unit"><option value="">— ไม่ระบุ —</option><option>ฉบับ</option><option>แผ่น</option><option>ชุด</option><option>เล่ม</option><option>รายการ</option></select></div>
+      </div>
+
+      <div class="row">
+        <div><label>2.8 วันและเวลาที่ยื่นคำขอ</label><input id="orderedAt" disabled></div>
+        <div><label>2.9 กำหนดวันและเวลาที่ต้องการรับงาน <span class="req">*</span></label><input name="due_at" id="dueAt" type="datetime-local" required></div>
       </div>
       <div id="leadInfo" class="small muted"></div>
-      <label>ลิงก์ไฟล์ต้นฉบับ <span class="hint">(Google Drive ฯลฯ ไม่บังคับ)</span></label>
+
+      <label>2.10 เอกสารต้นฉบับ/เอกสารประกอบ <span class="hint">(ลิงก์ Google Drive หรือแหล่งจัดเก็บอื่น)</span></label>
       <input name="doc_link" type="url" placeholder="https://">
+
+      <h2 style="margin-top:22px">ส่วนที่ 3 คำรับรองของผู้ยื่นคำขอ</h2>
+      <label class="check"><input type="checkbox" name="certified" value="1" required>
+        ข้าพเจ้าขอรับรองว่าข้อมูลข้างต้นเป็นความจริงทุกประการ และคำขอนี้เป็นงานในหน้าที่ราชการ
+        ทั้งนี้ ข้าพเจ้ายอมรับผลการพิจารณาของกลุ่มบริหารทั่วไป</label>
+
       <div class="error" id="reqErr"></div>
-      <div class="actions"><button class="primary" id="submitBtn">ส่งคำขอ</button></div>
+      <div class="actions"><button class="primary" id="submitBtn">ยื่นคำขอ</button></div>
     </form>
   </section>
 
   <section class="card hidden" id="resultCard"></section>
 
   <section class="card hidden" id="mineCard">
-    <h2>คำขอของฉัน</h2>
+    <h2>ทะเบียนคำขอของข้าพเจ้า</h2>
     <div style="overflow-x:auto"><table>
-      <thead><tr><th>เลขที่</th><th>เรื่อง</th><th>ต้องการ</th><th>ผลคัดกรอง</th><th>สถานะ</th><th>หมายเหตุจากกลุ่มงาน</th><th></th></tr></thead>
+      <thead><tr><th>เลขที่คำขอ</th><th>เรื่อง</th><th>กำหนดรับงาน</th><th>ผลการตรวจสอบเบื้องต้น</th><th>สถานะ</th><th>ผลการพิจารณา</th><th></th></tr></thead>
       <tbody id="mineBody"></tbody>
     </table></div>
   </section>
@@ -78,7 +109,7 @@ let meta;
 
 function fillDepts() {
   for (const sel of document.querySelectorAll(".deptSelect")) {
-    sel.innerHTML = `<option value="">— เลือก —</option>` + meta.departments.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
+    sel.innerHTML = `<option value="">— โปรดเลือก —</option>` + meta.departments.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("");
   }
 }
 
@@ -87,25 +118,28 @@ function updateLead() {
   if (!v) return ($("#leadInfo").textContent = "");
   const h = (Date.parse(v + ":00+07:00") - Date.now()) / 3600e3;
   const warn = h < meta.min_lead_hours;
-  $("#leadInfo").innerHTML = h < 0 ? `<span class="error">เวลาที่ต้องการผ่านไปแล้ว</span>`
-    : `แจ้งล่วงหน้า ${fmtLead(h)} ${warn ? `<b style="color:var(--critical)">⚠️ น้อยกว่าข้อตกลง ${meta.min_lead_hours} ชม. — หากไม่ใช่งานในขอบข่ายต้องรอหัวหน้ากลุ่มพิจารณา</b>` : "✓ ตามข้อตกลง"}`;
+  $("#leadInfo").innerHTML = h < 0 ? `<span class="error">กำหนดวันและเวลาดังกล่าวล่วงเลยมาแล้ว กรุณาระบุใหม่</span>`
+    : `ระยะเวลายื่นล่วงหน้า ${fmtLead(h)} ${warn
+      ? `<b style="color:var(--critical)">⚠️ น้อยกว่าที่กำหนด (${meta.min_lead_hours} ชั่วโมง) — หากมิใช่งานในขอบข่าย จะเสนอหัวหน้ากลุ่มบริหารทั่วไปพิจารณาก่อน</b>`
+      : "✓ เป็นไปตามที่กำหนด"}`;
 }
 
 async function loadMine() {
   const rows = await api("/api/my-requests");
   $("#mineCard").classList.toggle("hidden", !rows.length);
   $("#mineBody").innerHTML = rows.map((r) => `<tr>
-    <td>${esc(r.code)}</td><td>${esc(r.title)}<div class="small muted">${esc(r.for_department)}</div></td>
+    <td>${esc(r.code)}<div class="small muted">${fmtDT(r.ordered_at, false)}</div></td>
+    <td>${esc(r.title)}<div class="small muted">${esc(r.for_department)}</div></td>
     <td class="small">${fmtDT(r.due_at)}</td>
     <td>${relTag(r.ai_relevance)}</td><td>${statusTag(r.status)}</td>
     <td class="small">${esc(r.decision_note || "")}</td>
-    <td>${r.status === "pending" ? `<button class="danger small" data-cancel="${r.id}">ยกเลิก</button>` : ""}</td></tr>`).join("");
+    <td>${r.status === "pending" ? `<button class="danger small" data-cancel="${r.id}">ยกเลิกคำขอ</button>` : ""}</td></tr>`).join("");
 }
 
 async function showMe() {
   try {
     const me = await api("/api/me");
-    $("#meName").textContent = `${me.full_name} (${me.department_name || "-"})`;
+    $("#meName").textContent = `${me.full_name}${me.position ? " ตำแหน่ง " + me.position : ""} (${me.department_name || "-"})`;
     $("#regCard").classList.add("hidden");
     $("#reqCard").classList.remove("hidden");
     await loadMine();
@@ -118,16 +152,22 @@ async function showMe() {
 }
 
 function showResult(r) {
+  const reasons = [];
+  if (r.ai_relevance === "out_of_scope") reasons.push("อยู่นอกขอบข่ายงานของกลุ่มบริหารทั่วไป");
+  if (r.is_rush) reasons.push("ยื่นคำขอกระชั้นชิดกว่าระยะเวลาที่กำหนด");
   const head = r.needs_head_approval
-    ? `<div class="notice warn">คำขอนี้ <b>${r.is_rush ? "กระชั้นชิด" : ""}${r.is_rush && r.ai_relevance === "out_of_scope" ? " และ" : ""}${r.ai_relevance === "out_of_scope" ? "อยู่นอกขอบข่ายงานกลุ่มบริหารทั่วไป" : ""}</b> จึงส่งให้หัวหน้ากลุ่มบริหารทั่วไปพิจารณาก่อน เจ้าหน้าที่จะยังไม่เริ่มงานจนกว่าได้รับอนุมัติ</div>`
-    : `<div class="notice">รับคำขอเข้าคิวแล้ว เจ้าหน้าที่จะดำเนินการตามลำดับความสำคัญ</div>`;
-  $("#resultCard").innerHTML = `<h2>ส่งคำขอเรียบร้อย — เลขที่ ${esc(r.code)}</h2>${head}
+    ? `<div class="notice warn">เนื่องจากคำขอนี้${reasons.join(" และ")} จึงจะเสนอหัวหน้ากลุ่มบริหารทั่วไปพิจารณาก่อน
+       เจ้าหน้าที่จะดำเนินการเมื่อได้รับความเห็นชอบแล้ว</div>`
+    : `<div class="notice">คำขอได้รับการบรรจุเข้าลำดับงานแล้ว เจ้าหน้าที่จะดำเนินการตามลำดับความสำคัญและกำหนดเวลา</div>`;
+  $("#resultCard").innerHTML = `<h2>ระบบได้รับคำขอเลขที่ ${esc(r.code)} เรียบร้อยแล้ว</h2>${head}
     <div class="ai-box">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">${relTag(r.ai_relevance)} ${priTag(r.ai_priority)}
-      <span class="tag">⏱ ประมาณ ${fmtMin(r.ai_est_minutes)}</span></div>
-      <div><b>ผลวิเคราะห์:</b> ${esc(r.ai_reason)}</div>
-      ${r.ai_relevance !== "in_scope" ? `<div><b>ผู้รับผิดชอบที่เหมาะสม:</b> ${esc(r.ai_suggested_owner)}</div>` : ""}
-      <div class="small muted">วิเคราะห์โดย ${r.ai_source === "claude" ? "AI (Claude) อ้างอิงคู่มือ/ระเบียบ" : "ระบบกฎพื้นฐาน"} — ผลนี้เป็นข้อเสนอ หัวหน้ากลุ่มเป็นผู้ตัดสินขั้นสุดท้าย</div>
+      <b>ผลการตรวจสอบเบื้องต้น</b>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0">${relTag(r.ai_relevance)} ${priTag(r.ai_priority)}
+      <span class="tag">⏱ ระยะเวลาดำเนินการโดยประมาณ ${fmtMin(r.ai_est_minutes)}</span></div>
+      <div><b>เหตุผล:</b> ${esc(r.ai_reason)}</div>
+      ${r.ai_relevance !== "in_scope" ? `<div><b>หน่วยงานที่ควรรับผิดชอบ:</b> ${esc(r.ai_suggested_owner)}</div>` : ""}
+      <div class="small muted">ตรวจสอบโดย${r.ai_source === "claude" ? "ระบบปัญญาประดิษฐ์ (AI) โดยอ้างอิงระเบียบและคู่มือปฏิบัติงาน" : "เกณฑ์พื้นฐานของระบบ"}
+        ผลดังกล่าวเป็นข้อเสนอเบื้องต้น การพิจารณาขั้นสุดท้ายเป็นอำนาจของกลุ่มบริหารทั่วไป</div>
     </div>`;
   $("#resultCard").classList.remove("hidden");
   $("#resultCard").scrollIntoView({ behavior: "smooth" });
@@ -147,7 +187,7 @@ $("#reqForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   $("#reqErr").textContent = "";
   const btn = $("#submitBtn");
-  btn.disabled = true; btn.textContent = "กำลังวิเคราะห์คำขอ…";
+  btn.disabled = true; btn.textContent = "กำลังตรวจสอบคำขอ…";
   try {
     const r = await api("/api/requests", { method: "POST", body: Object.fromEntries(new FormData(e.target)) });
     e.target.reset();
@@ -155,12 +195,12 @@ $("#reqForm").addEventListener("submit", async (e) => {
     showResult(r);
     await loadMine();
   } catch (err) { $("#reqErr").textContent = err.message; }
-  finally { btn.disabled = false; btn.textContent = "ส่งคำขอ"; }
+  finally { btn.disabled = false; btn.textContent = "ยื่นคำขอ"; }
 });
 
 $("#mineBody").addEventListener("click", async (e) => {
   const id = e.target.dataset.cancel;
-  if (!id || !confirm("ยืนยันยกเลิกคำขอนี้?")) return;
+  if (!id || !confirm("ท่านประสงค์จะยกเลิกคำขอนี้ใช่หรือไม่")) return;
   try { await api(`/api/my-requests/${id}/cancel`, { method: "POST" }); await loadMine(); } catch (err) { alert(err.message); }
 });
 $("#switchUser").addEventListener("click", (e) => { e.preventDefault(); localStorage.removeItem("requester_token"); showMe(); });
@@ -169,8 +209,10 @@ setInterval(() => ($("#orderedAt").value = fmtDT(new Date().toISOString())), 300
 
 meta = await api("/api/meta");
 $("#schoolName").textContent = meta.school_name;
+$("#schoolLine").textContent = meta.school_name;
 $("#minLead").textContent = meta.min_lead_hours;
-$("#taskType").innerHTML = `<option value="">— เลือก —</option>` + meta.task_types.map((t) => `<option value="${t.key}">${esc(t.label)}</option>`).join("");
+$("#taskType").innerHTML = `<option value="">— โปรดเลือก —</option>` + meta.task_types.map((t) => `<option value="${t.key}">${esc(t.label)}</option>`).join("");
+$("#speedClass").innerHTML = meta.speed_classes.map((s) => `<option value="${s.key}">${esc(s.label)}</option>`).join("");
 fillDepts();
 $("#orderedAt").value = fmtDT(new Date().toISOString());
 await showMe();
