@@ -54,7 +54,7 @@ Apps Script ตรวจลายเซ็นก่อนบันทึกไ�
    - เรียกใช้ในฐานะ: **ฉัน**
    - ผู้ที่มีสิทธิ์เข้าถึง: **ทุกคน** (จำเป็น เพราะระบบและเบราว์เซอร์ไม่ได้ล็อกอิน Google ส่วนความปลอดภัยใช้รหัสลับและใบอนุญาตแทน)
    - กด **ทำให้ใช้งานได้** แล้วคัดลอก **URL ของเว็บแอป** (ลงท้ายด้วย `/exec`)
-6. เปิด [Cloudflare › Workers & Pages](https://dash.cloudflare.com/936fcd93f5b9989c76dc45e24cee98cf/workers-and-pages) → `ega-saraban` → **Settings › Variables and Secrets** → **Add** ชนิด **Secret** 2 รายการ:
+6. เปิด [Cloudflare › Workers & Pages](https://dash.cloudflare.com/936fcd93f5b9989c76dc45e24cee98cf/workers-and-pages) → `general-esaraban` → **Settings › Variables and Secrets** → **Add** ชนิด **Secret** 2 รายการ:
    - `GSYNC_URL` = URL ของเว็บแอปจากข้อ 5
    - `GSYNC_SECRET` = ค่า SHARED_SECRET จากข้อ 4
 7. เข้าระบบ → **ตั้งค่าระบบ › จัดเก็บข้อมูลใน Google Sheets และไฟล์ใน Google Drive**

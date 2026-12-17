@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "ega-saraban",
+  "name": "general-esaraban",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -10,7 +10,8 @@
     {
       "binding": "DB",
       "database_name": "ega_saraban",
-      // ไม่ระบุ database_id: wrangler deploy จะสร้าง D1 ให้อัตโนมัติในครั้งแรก
+      // ไม่ระบุ database_id: wrangler deploy เชื่อมฐานข้อมูลชื่อนี้ที่มีอยู่แล้วในบัญชี (ถ้ายังไม่มีจะสร้างให้)
+      // ห้ามเปลี่ยน database_name มิฉะนั้นจะได้ฐานข้อมูลใหม่ที่ว่างเปล่า
       "migrations_dir": "migrations"
     }
   ],

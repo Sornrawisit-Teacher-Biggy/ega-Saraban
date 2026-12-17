@@ -1,4 +1,4 @@
-# PWK e-Saraban · ระบบสารบรรณอิเล็กทรอนิกส์ (ega-saraban)
+# PWK e-Saraban · ระบบสารบรรณอิเล็กทรอนิกส์ (general-esaraban)
 
 โมดูล **Smart Office** ของ PWK Smart School สำหรับกลุ่มบริหารทั่วไป โรงเรียนประสาทวิทยาคาร
 ทะเบียนหนังสือรับ–ส่ง (FM-GA-01) และคัดกรองคำขอรับบริการ ตามคู่มือ **PWK-MAN-GA-001 v0.4** (SOP-GA-01 ถึง 04)
@@ -68,15 +68,15 @@ npm run dev
 1. เปิด https://dash.cloudflare.com/936fcd93f5b9989c76dc45e24cee98cf/workers-and-pages → **Create** → แท็บ Workers → **Import a repository**
 2. เชื่อม GitHub แล้วเลือก repo `Sornrawisit-Teacher-Biggy/ega-Saraban`
 3. ตั้งค่า build:
-   - Project name: `ega-saraban` (ต้องตรงกับ `name` ใน `wrangler.jsonc`)
+   - Project name: `general-esaraban` (ต้องตรงกับ `name` ใน `wrangler.jsonc`)
    - Branch: `claude/epic-allen-2hh4fp` (หรือ `main` ถ้ารวมโค้ดแล้ว)
    - Build command: เว้นว่าง · Deploy command: `npx wrangler deploy`
 4. กด **Create and deploy** แล้วรอจนสำเร็จ
-5. ไปที่ Worker `ega-saraban` → **Settings → Variables and Secrets** → Add:
+5. ไปที่ Worker `general-esaraban` → **Settings → Variables and Secrets** → Add:
    - `ADMIN_PASSWORD` (ชนิด Secret) = รหัสผ่านของเจ้าหน้าที่สำนักงาน
    - `ANTHROPIC_API_KEY` (ชนิด Secret, ไม่บังคับ) = เปิดการคัดกรองด้วย AI
    - `GSYNC_URL` และ `GSYNC_SECRET` (ชนิด Secret, ไม่บังคับ) = เปิดการเก็บข้อมูลใน Google Sheets และไฟล์แนบใน Google Drive ตาม [docs/GOOGLE.md](docs/GOOGLE.md)
-6. เปิด `https://ega-saraban.<subdomain>.workers.dev/staff.html` แล้วเข้าด้วยรหัสผ่าน
+6. เปิด `https://general-esaraban.<subdomain>.workers.dev/staff.html` แล้วเข้าด้วยรหัสผ่าน
 
 ทุกครั้งที่ push ขึ้น branch ที่เลือก Cloudflare จะ deploy ใหม่ให้อัตโนมัติ
 
