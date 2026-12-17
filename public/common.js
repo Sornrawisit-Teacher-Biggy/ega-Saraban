@@ -91,11 +91,11 @@ export const relTag = (r) => (REL[r] ? `<span class="tag ${REL[r].cls}"><span cl
 export const priTag = (p) => (PRI[p] ? `<span class="tag p-${p}">${PRI[p].icon} ${PRI[p].label}</span>` : "");
 export const statusTag = (s) => (STATUS[s] ? `<span class="tag">${STATUS[s].icon} ${STATUS[s].label}</span>` : esc(s));
 
-// ชื่อระบบ: โมดูล "PWK e-Saraban / Smart Office" ตามคู่มือ PWK-MAN-GA-001 v0.4 ข้อ 4.5 (SOP-GA-01 ถึง 04)
-export const SYSTEM_NAME_EN = "PWK e-Saraban";
-export const SYSTEM_NAME_TH = "ระบบสารบรรณอิเล็กทรอนิกส์";
+// ชื่อระบบ (เดิม "PWK e-Saraban"): โมดูล "PWK e-Saraban / Smart Office" ตามคู่มือ PWK-MAN-GA-001 v0.4 ข้อ 4.5 (SOP-GA-01 ถึง 04)
+export const SYSTEM_NAME_EN = "General e-Saraban";
+export const SYSTEM_NAME_TH = "ระบบสารบรรณอิเล็กทรอนิกส์กลุ่มงานบริหารทั่วไป";
 export const SYSTEM_NAME = `${SYSTEM_NAME_EN} ${SYSTEM_NAME_TH}`;
-export const SYSTEM_SUB = "ทะเบียนหนังสือรับ–ส่ง และคัดกรองคำขอรับบริการ กลุ่มบริหารทั่วไป ตามมาตรฐาน SOP-GA-01";
+export const SYSTEM_SUB = "ทะเบียนหนังสือรับ–ส่ง และคัดกรองคำขอรับบริการ ตามมาตรฐาน SOP-GA-01";
 
 const PAGES = {
   request: { icon: "📝", label: "ยื่นคำขอ" },
@@ -142,7 +142,7 @@ export function header(active) {
     <div class="hero-card">
       <div class="hero-text">
         <div class="hero-eyebrow">PWK Smart School · Smart Office · กลุ่มบริหารทั่วไป</div>
-        <h2><span class="en">${SYSTEM_NAME_EN}</span> ${SYSTEM_NAME_TH}</h2>
+        <h2><span class="en">${SYSTEM_NAME_EN}</span><br><span class="th">${SYSTEM_NAME_TH.split("กลุ่มงาน").map((t, i) => `<span class="nw">${i ? "กลุ่มงาน" : ""}${t}</span>`).join("<wbr>")}</span></h2>
         <p>${SYSTEM_SUB}<span class="hero-page"> · ${page.icon} ${page.label}</span></p>
       </div>
       <div class="hero-side"><div class="clock" id="pwkClock">&nbsp;</div></div>
@@ -165,7 +165,7 @@ export function header(active) {
       <p class="l1"><span class="foot-brand"><span class="logo3d" style="--m:url(/assets/logo-school.png)"><img src="/assets/logo-school.png" alt="" class="foot-logo" width="20" height="20"></span><b>PWK Smart School</b></span>
         <span>โรงเรียนประสาทวิทยาคาร · 424 หมู่ที่ 1 กังแอน อำเภอปราสาท จังหวัดสุรินทร์ 32140</span></p>
       <p class="l2">โทรศัพท์ <a href="tel:044551245">0-4455-1245</a> · โทรสาร 0-4455-2007 · <a href="https://www.pwk.ac.th" target="_blank" rel="noopener">www.pwk.ac.th</a></p>
-      <p class="l3">${SYSTEM_NAME} · กลุ่มบริหารทั่วไป · มาตรฐาน PWK-MAN-GA-001 · โทร <a href="tel:0885868813">088-586-8813</a></p>
+      <p class="l3">${SYSTEM_NAME} · มาตรฐาน PWK-MAN-GA-001 · โทร <a href="tel:0885868813">088-586-8813</a></p>
     </div>`;
   document.body.append(foot);
 

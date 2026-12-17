@@ -366,3 +366,7 @@ a.att:hover { border-color: var(--brand, #F26522); }
   border-radius: 10px; color: var(--brand-dark, #c4471a); font-weight: 600; cursor: pointer; background: #fff; }
 .att-add:focus-within { outline: 2px solid var(--brand, #F26522); outline-offset: 2px; }
 @media (pointer: coarse) { .att-add { min-height: 44px; } .att-x { min-width: 32px; min-height: 32px; } }
+
+/* ชื่อระบบภาษาไทยในส่วนหัว: ตัดบรรทัดระหว่าง "ระบบสารบรรณอิเล็กทรอนิกส์" และ "กลุ่มงานบริหารทั่วไป" เท่านั้น */
+.nw { white-space: nowrap; }
+h2 .th { font-size: .8em; }

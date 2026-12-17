@@ -1,5 +1,5 @@
 /**
- * PWK e-Saraban — ตัวเชื่อม Google Sheets / Google Drive (Google Apps Script Web App)
+ * General e-Saraban — ตัวเชื่อม Google Sheets / Google Drive (Google Apps Script Web App)
  *
  * หน้าที่
  *  1) รับข้อมูลจากระบบ (Cloudflare Worker) แล้วบันทึกลง Google Sheets ตามแผ่นงาน (upsert ตามคอลัมน์แรก หรือเพิ่มต่อท้าย)
@@ -141,7 +141,7 @@ function uploadTicket_(body, secret) {
   var root = DriveApp.getFolderById(prop_('FOLDER_ID'));
   var folder = subFolder_(subFolder_(root, String(t.year)), KIND_FOLDER[t.kind]);
   var file = folder.createFile(Utilities.newBlob(bytes, String(body.mime || 'application/octet-stream'), t.prefix + '_' + name));
-  file.setDescription('PWK e-Saraban ' + t.prefix);
+  file.setDescription('General e-Saraban ' + t.prefix);
   var url = file.getUrl();
   return { ok: true, id: file.getId(), url: url, size: bytes.length,
     receipt: hmacHex_(secret, ['receipt', t.sig, file.getId(), url, bytes.length].join('|')) };

@@ -1,6 +1,6 @@
 # เชื่อม Google Sheets และ Google Drive
 
-PWK e-Saraban ใช้ **Google Apps Script** (`apps-script/Code.gs`) เป็นตัวกลางระหว่างระบบกับบัญชี Google ของโรงเรียน
+General e-Saraban ใช้ **Google Apps Script** (`apps-script/Code.gs`) เป็นตัวกลางระหว่างระบบกับบัญชี Google ของโรงเรียน
 ไม่ต้องสร้าง Service Account หรือเปิด Google Cloud Console
 
 | ปลายทาง | ใช้ทำอะไร | รหัสไฟล์ (ตั้งไว้ใน Code.gs แล้ว) |
