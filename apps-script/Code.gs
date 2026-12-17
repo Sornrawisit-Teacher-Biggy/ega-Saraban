@@ -6,9 +6,17 @@
  *  2) รับไฟล์/รูปภาพจากเบราว์เซอร์ (ด้วยใบอนุญาตที่ระบบลงนาม) แล้วจัดเก็บใน Google Drive แยกโฟลเดอร์ตามปี พ.ศ. และประเภท
  *  3) อ่านโครงสร้างไฟล์ Bigdata (ชื่อแผ่นงานและหัวคอลัมน์) เพื่อตรวจสอบก่อนนำข้อมูลมาใช้
  *
- * วิธีติดตั้ง: ดู docs/GOOGLE.md
- * รหัสลับ (SHARED_SECRET) เก็บใน Project Settings › Script properties เท่านั้น ห้ามเขียนลงไฟล์นี้
+ * วิธีติดตั้ง (แบบง่าย): หน้า "ตั้งค่าระบบ" › ขั้นตอนเชื่อม Google › ปุ่ม "คัดลอกโค้ด"
+ *   ระบบใส่รหัสลับใน EMBEDDED_SECRET ให้อัตโนมัติ ไม่ต้องตั้งค่าเพิ่ม (รายละเอียด: docs/GOOGLE.md)
+ * อย่าเผยแพร่โค้ดที่ใส่รหัสลับแล้ว หรือนำไปเก็บในที่สาธารณะ
  */
+
+// รหัสลับร่วมกับระบบ: ระบบเติมให้เมื่อคัดลอกโค้ดจากหน้าตั้งค่า (Script properties: SHARED_SECRET มีลำดับก่อน)
+var EMBEDDED_SECRET = '';
+
+function secret_() {
+  return PropertiesService.getScriptProperties().getProperty('SHARED_SECRET') || EMBEDDED_SECRET;
+}
 
 // ปลายทางตามที่โรงเรียนกำหนด (แก้ได้ที่ Script properties: SHEET_ID / FOLDER_ID / BIGDATA_ID)
 var DEFAULTS = {
@@ -33,8 +41,8 @@ function doGet() {
 function doPost(e) {
   var body;
   try { body = JSON.parse(e.postData.contents); } catch (err) { return out_({ ok: false, error: 'รูปแบบข้อมูลไม่ถูกต้อง' }); }
-  var secret = PropertiesService.getScriptProperties().getProperty('SHARED_SECRET');
-  if (!secret || secret.length < 24) return out_({ ok: false, error: 'ยังไม่ได้ตั้งค่า SHARED_SECRET ใน Script properties' });
+  var secret = secret_();
+  if (!secret || secret.length < 24) return out_({ ok: false, error: 'ยังไม่มีรหัสลับ กรุณาคัดลอกโค้ดใหม่จากหน้าตั้งค่าระบบ' });
   // ไฟล์จากเบราว์เซอร์ผู้ใช้: ไม่มีรหัสลับ ต้องมีใบอนุญาตที่ระบบลงนาม
   if (body.action === 'upload_ticket') {
     try { return out_(uploadTicket_(body, secret)); } catch (err) { return out_({ ok: false, error: String(err && err.message || err) }); }
@@ -170,7 +178,7 @@ function bigdata_() {
 /** เรียกครั้งเดียวจากตัวแก้ไขสคริปต์ เพื่อสร้างรหัสลับและอนุญาตสิทธิ์ (ดู docs/GOOGLE.md) */
 function setup() {
   var p = PropertiesService.getScriptProperties();
-  if (!p.getProperty('SHARED_SECRET')) p.setProperty('SHARED_SECRET', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
-  Logger.log('SHARED_SECRET = ' + p.getProperty('SHARED_SECRET'));
+  if (!secret_()) p.setProperty('SHARED_SECRET', Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''));
+  Logger.log('SHARED_SECRET = ' + secret_());
   Logger.log(JSON.stringify(ping_(), null, 2));
 }

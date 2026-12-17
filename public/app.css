@@ -370,3 +370,7 @@ a.att:hover { border-color: var(--brand, #F26522); }
 /* ชื่อระบบภาษาไทยในส่วนหัว: ตัดบรรทัดระหว่าง "ระบบสารบรรณอิเล็กทรอนิกส์" และ "กลุ่มงานบริหารทั่วไป" เท่านั้น */
 .nw { white-space: nowrap; }
 h2 .th { font-size: .8em; }
+/* ขั้นตอนตั้งค่า (หน้าตั้งค่าระบบ) */
+.howto { padding-left: 1.4em; margin: 8px 0 0; }
+.howto > li { margin: 0 0 12px; line-height: 1.6; }
+.howto code { word-break: break-all; }

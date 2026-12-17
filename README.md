@@ -76,6 +76,7 @@ npm run dev
    - `ADMIN_PASSWORD` (ชนิด Secret) = รหัสผ่านของเจ้าหน้าที่สำนักงาน
    - `ANTHROPIC_API_KEY` (ชนิด Secret, ไม่บังคับ) = เปิดการคัดกรองด้วย AI
    - `GSYNC_URL` และ `GSYNC_SECRET` (ชนิด Secret, ไม่บังคับ) = เปิดการเก็บข้อมูลใน Google Sheets และไฟล์แนบใน Google Drive ตาม [docs/GOOGLE.md](docs/GOOGLE.md)
+   - ทั้งสามค่านี้**ตั้งจากหน้า "ตั้งค่าระบบ" ของเว็บได้เลย** (บัญชี admin) ไม่จำเป็นต้องเข้า Cloudflare
 6. เปิด `https://general-esaraban.<subdomain>.workers.dev/staff.html` แล้วเข้าด้วยรหัสผ่าน
 
 ทุกครั้งที่ push ขึ้น branch ที่เลือก Cloudflare จะ deploy ใหม่ให้อัตโนมัติ

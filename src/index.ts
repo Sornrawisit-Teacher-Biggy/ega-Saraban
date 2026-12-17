@@ -14,6 +14,7 @@ import { DIVISIONS, OTHER_CODES, SLA_LEVELS, SOPS } from "./sop.ts";
 import { activeKb, createRequest, logEvent, prepareRequest, REQUEST_SELECT, routeOf, screen } from "./requests.ts";
 import { handleExchange } from "./interop.ts";
 import { CONTACT_CHANNELS, handleContacts, recordUsage } from "./contacts.ts";
+import { handleConnect, withConfig } from "./config.ts";
 import { googleEnabled, handleGoogle, syncToSheets, MAX_FILE_BYTES, MAX_FILES_PER_REQUEST } from "./google.ts";
 
 export interface Env {
@@ -69,10 +70,17 @@ async function ensureBootstrap(db: D1Database, env: Env): Promise<boolean> {
   return true;
 }
 
-async function handleApi(req: Request, env: Env, url: URL): Promise<Response> {
-  const db = env.DB;
+async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
+  const db = raw.DB;
   const p = url.pathname.replace(/\/+$/, "");
   const method = req.method;
+
+  // ---------- ตั้งค่าการเชื่อมต่อจากหน้าเว็บ (ผู้ดูแลระบบ) ----------
+  if (p.startsWith("/api/admin/connect")) {
+    const r = await handleConnect(req, raw, p);
+    if (r) return r;
+  }
+  const env = await withConfig(raw);
 
   // ---------- ทะเบียนหนังสือรับ–ส่ง (FM-GA-01) ----------
   if (p.startsWith("/api/letters")) {
@@ -530,10 +538,11 @@ export default {
     }
   },
   // ซิงก์ข้อมูลไป Google Sheets ทุก 10 นาที (wrangler.jsonc › triggers.crons)
-  async scheduled(_ev: ScheduledController, env: Env, ctx: ExecutionContext) {
-    if (!googleEnabled(env)) return;
+  async scheduled(_ev: ScheduledController, raw: Env, ctx: ExecutionContext) {
     ctx.waitUntil((async () => {
-      await ensureSchema(env.DB);
+      await ensureSchema(raw.DB);
+      const env = await withConfig(raw);
+      if (!googleEnabled(env)) return;
       await syncToSheets(env.DB, env, "cron");
     })().catch((e) => console.error("gsync", e)));
   },

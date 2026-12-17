@@ -47,8 +47,8 @@ export const ticketMessage = (t: Omit<Ticket, "sig">) => `upload|${t.kind}|${t.r
 export const receiptMessage = (sig: string, id: string, url: string, size: number) => `receipt|${sig}|${id}|${url}|${size}`;
 
 // ---------- เรียก Apps Script ----------
-async function callScript(env: GoogleEnv, payload: Record<string, unknown>, timeoutMs = 60000): Promise<Record<string, any>> {
-  if (!googleEnabled(env)) throw new HttpError(503, "ยังไม่ได้ตั้งค่าการเชื่อม Google (GSYNC_URL และ GSYNC_SECRET)");
+export async function callScript(env: GoogleEnv, payload: Record<string, unknown>, timeoutMs = 60000): Promise<Record<string, any>> {
+  if (!googleEnabled(env)) throw new HttpError(503, "ยังไม่ได้เชื่อมต่อ Google กรุณาทำตามขั้นตอนในหน้าตั้งค่าระบบ");
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {

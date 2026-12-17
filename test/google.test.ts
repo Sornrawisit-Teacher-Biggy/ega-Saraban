@@ -68,3 +68,24 @@ test("แถว Sheets: คำขอไม่มีเบอร์โทร แ�
   assert.equal(l[0], "รับ 7/2569");
   assert.ok(!l.includes("เรื่องลับ") && !l.includes("https://x"));
 });
+
+test("โค้ด Apps Script ที่ฝังรหัสลับจากหน้าตั้งค่า ใช้งานได้โดยไม่ต้องตั้ง Script properties", async () => {
+  const src = readFileSync(new URL("../apps-script/Code.gs", import.meta.url), "utf8");
+  const marker = "var EMBEDDED_SECRET = '';";
+  assert.equal(src.split(marker).length, 2, "ต้องมีตำแหน่งรหัสลับเพียงหนึ่งแห่ง (src/config.ts ใช้แทนค่า)");
+  const secret = "Ab3_-".repeat(9);
+  const ctx: Record<string, any> = {
+    PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) },
+    ContentService: { MimeType: { JSON: "json" }, createTextOutput: (t: string) => ({ t, setMimeType() { return this; } }) },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src.replace(marker, `var EMBEDDED_SECRET = '${secret}';`), ctx);
+  const call = (b: unknown) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(b) } }).t);
+  assert.equal(call({ action: "nope", secret: "wrong" }).error, "รหัสลับไม่ถูกต้อง");
+  assert.match(call({ action: "nope", secret }).error, /ไม่รู้จักคำสั่ง/);
+  // ไม่มีรหัสลับเลย → ปฏิเสธทุกคำขอ
+  const empty: Record<string, any> = { ...ctx };
+  vm.createContext(empty);
+  vm.runInContext(src, empty);
+  assert.match(JSON.parse(empty.doPost({ postData: { contents: JSON.stringify({ action: "ping", secret: "" }) } }).t).error, /ยังไม่มีรหัสลับ/);
+});
