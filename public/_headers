@@ -1,0 +1,12 @@
+# รูปภาพ/โลโก้เปลี่ยนไม่บ่อย: ให้เบราว์เซอร์เก็บไว้ 7 วัน (โหลดหน้าเร็วขึ้น)
+/assets/*
+  Cache-Control: public, max-age=604800
+# หน้าเว็บ สคริปต์ และสไตล์: ตรวจเวอร์ชันใหม่ทุกครั้ง (อัปเดตระบบแล้วเห็นผลทันที)
+/*.js
+  Cache-Control: public, max-age=0, must-revalidate
+/*.css
+  Cache-Control: public, max-age=0, must-revalidate
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN

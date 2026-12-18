@@ -48,7 +48,8 @@ export async function screenRequest(
 ): Promise<ScreenResult & { error?: string }> {
   if (!apiKey) return screenByRules(input);
 
-  const kbText = kb.map((d, n) => `<document index="${n + 1}" title="${d.title}" category="${d.category}">\n${d.content}\n</document>`).join("\n\n");
+  const attr = (v: string) => v.replace(/[&"<>]/g, (c) => ({ "&": "&amp;", '"': "&quot;", "<": "&lt;", ">": "&gt;" })[c]!);
+  const kbText = kb.map((d, n) => `<document index="${n + 1}" title="${attr(d.title)}" category="${attr(d.category)}">\n${d.content}\n</document>`).join("\n\n");
   const typeLabel = TASK_TYPES.find((t) => t.key === input.taskType)?.label ?? input.taskType;
   const req = `<request>
 ประเภทงานที่ผู้ขอเลือก: ${typeLabel}
@@ -62,7 +63,8 @@ export async function screenRequest(
 ต้องการรับงาน: ${input.dueAtText} (แจ้งล่วงหน้า ${input.leadHours.toFixed(1)} ชั่วโมง; ข้อตกลงขั้นต่ำ ${input.minLeadHours} ชั่วโมง)
 </request>`;
 
-  const client = new Anthropic({ apiKey, maxRetries: 1, timeout: 60_000, ...(baseURL ? { baseURL } : {}) });
+  // ผู้ยื่นรอผลอยู่หน้าจอ: จำกัดเวลารอ (ms) ไม่เกิน ~40 วินาที หากช้ากว่านี้ใช้เกณฑ์ตามคู่มือแทน (เจ้าหน้าที่สั่งวิเคราะห์ใหม่ได้)
+  const client = new Anthropic({ apiKey, maxRetries: 1, timeout: 20_000, ...(baseURL ? { baseURL } : {}) });
   try {
     const response = await client.beta.messages.create({
       model,
@@ -88,6 +90,7 @@ export async function screenRequest(
     let msg = "unknown error";
     if (err instanceof Anthropic.AuthenticationError) msg = "API key ไม่ถูกต้อง";
     else if (err instanceof Anthropic.RateLimitError) msg = "rate limited";
+    else if (err instanceof Anthropic.APIConnectionTimeoutError) msg = "AI ตอบช้าเกินกำหนด";
     else if (err instanceof Anthropic.APIError) msg = `API error ${err.status}`;
     else if (err instanceof SyntaxError) msg = "AI ตอบกลับไม่ใช่ JSON";
     else if (err instanceof Error) msg = err.message;

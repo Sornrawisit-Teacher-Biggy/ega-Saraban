@@ -50,6 +50,13 @@ async function todayLoad(db: D1Database, userCapacity: number) {
   return { minutes: row?.minutes ?? 0, count: row?.n ?? 0, capacity: userCapacity };
 }
 
+const LOGIN_WINDOW_MS = 15 * 60_000;
+const LOGIN_MAX_PER_USER = 8;
+const LOGIN_MAX_PER_IP = 30;
+const RELEVANCE = ["in_scope", "partial", "out_of_scope"];
+const PRIORITY = ["urgent", "high", "normal", "low"];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 const DEFAULT_ARCHIVE_URL = "https://drive.google.com/drive/folders/1yzHqxR3NK_3XuRhqibGGm5-kubrVAx8L";
 
 /** ถ้ายังไม่มีผู้ใช้และตั้ง ADMIN_PASSWORD ไว้ สร้างบัญชี admin + ฐานความรู้ตั้งต้นให้อัตโนมัติ */
@@ -102,6 +109,16 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
   if (p.startsWith("/api/google/") || p.startsWith("/api/files/")) {
     const r = await handleGoogle(req, env, p);
     if (r) return r;
+  }
+
+  // ตรวจสุขภาพระบบ (สำหรับเฝ้าระวัง/ตรวจหลัง deploy): ไม่มีข้อมูลบุคคล
+  if (p === "/api/health" && method === "GET") {
+    const t0 = Date.now();
+    const row = await db.prepare("SELECT (SELECT COUNT(*) FROM d1_migrations) AS migrations, (SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1) AS latest").first<{ migrations: number; latest: string }>();
+    return json({
+      ok: true, db_ms: Date.now() - t0, schema: row?.latest ?? null, migrations: row?.migrations ?? 0,
+      ai: Boolean(env.ANTHROPIC_API_KEY), google: googleEnabled(env), time: nowIso(),
+    }, 200, { "cache-control": "no-store" });
   }
 
   if (p === "/api/meta" && method === "GET") {
@@ -219,28 +236,50 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
     const pin = str(b.pin, 64);
     if (!/^[a-z0-9_.-]{3,40}$/.test(username) || pin.length < 6) throw new HttpError(400, "ชื่อผู้ใช้ต้องเป็นภาษาอังกฤษไม่น้อยกว่า 3 ตัวอักษร และรหัสผ่านไม่น้อยกว่า 6 ตัวอักษร");
     const salt = randomToken(12);
-    const stmts = [
-      db.prepare("INSERT INTO staff_users (username, display_name, role, pin_hash, salt) VALUES (?,?,?,?,?)")
-        .bind(username, str(b.display_name, 120) || username, "admin", await hashPin(pin, salt), salt),
-      ...DEFAULT_KB.map((d) => db.prepare("INSERT INTO kb_docs (title, category, content) VALUES (?,?,?)").bind(d.title, d.category, d.content)),
-    ];
-    await db.batch(stmts);
+    // สร้างได้เฉพาะเมื่อยังไม่มีผู้ใช้เลย (ตรวจและเพิ่มในคำสั่งเดียว ป้องกันการกดพร้อมกันจากสองเครื่อง)
+    const ins = await db.prepare(`INSERT INTO staff_users (username, display_name, role, pin_hash, salt)
+        SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM staff_users)`)
+      .bind(username, str(b.display_name, 120) || username, "admin", await hashPin(pin, salt), salt).run();
+    if (!ins.meta.changes) throw new HttpError(409, "ระบบได้รับการตั้งค่าเรียบร้อยแล้ว");
+    await db.batch(DEFAULT_KB.map((d) => db.prepare("INSERT INTO kb_docs (title, category, content) VALUES (?,?,?)").bind(d.title, d.category, d.content)));
     return json({ ok: true });
   }
 
   if (p === "/api/login" && method === "POST") {
     await ensureBootstrap(db, env);
     const b = await body(req);
+    const username = (str(b.username, 40) || "admin").toLowerCase();
+    // ป้องกันการเดารหัสผ่าน: ผิดเกินกำหนดภายใน 15 นาที ระงับชั่วคราว
+    // นับต่อ "บัญชี+เครื่อง" (ผู้อื่นจึงล็อกบัญชีผู้ดูแลจากเครื่องตนเองไม่ได้) และต่อเครื่องรวมทุกบัญชี
+    const ip = req.headers.get("cf-connecting-ip") ?? "local";
+    const userKey = `u:${username}|${ip}`;
+    const since = new Date(Date.now() - LOGIN_WINDOW_MS).toISOString();
+    const fails = await db.prepare(`SELECT
+        (SELECT COUNT(*) FROM login_failures WHERE key=? AND at > ?) AS by_user,
+        (SELECT COUNT(*) FROM login_failures WHERE key=? AND at > ?) AS by_ip`)
+      .bind(userKey, since, `ip:${ip}`, since).first<{ by_user: number; by_ip: number }>();
+    if ((fails?.by_user ?? 0) >= LOGIN_MAX_PER_USER || (fails?.by_ip ?? 0) >= LOGIN_MAX_PER_IP)
+      throw new HttpError(429, "กรอกรหัสผ่านผิดหลายครั้ง ระบบระงับการเข้าสู่ระบบชั่วคราว 15 นาที เพื่อความปลอดภัย");
     const u = await db
       .prepare("SELECT id, pin_hash, salt FROM staff_users WHERE username=? AND active=1")
-      .bind((str(b.username, 40) || "admin").toLowerCase())
+      .bind(username)
       .first<{ id: number; pin_hash: string; salt: string }>();
-    if (!u || !timingSafeEqual(await hashPin(str(b.pin, 64), u.salt), u.pin_hash)) throw new HttpError(401, "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง");
+    if (!u || !timingSafeEqual(await hashPin(str(b.pin, 64), u.salt), u.pin_hash)) {
+      const now = nowIso();
+      await db.batch([
+        db.prepare("INSERT INTO login_failures (key, at) VALUES (?, ?)").bind(userKey, now),
+        db.prepare("INSERT INTO login_failures (key, at) VALUES (?, ?)").bind(`ip:${ip}`, now),
+        db.prepare("DELETE FROM login_failures WHERE at < ?").bind(new Date(Date.now() - 86400_000).toISOString()),
+      ]);
+      const left = LOGIN_MAX_PER_USER - (fails?.by_user ?? 0) - 1;
+      throw new HttpError(401, `ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง${left > 0 && left <= 3 ? ` (เหลืออีก ${left} ครั้งก่อนถูกระงับชั่วคราว)` : ""}`);
+    }
     const token = randomToken();
     const exp = new Date(Date.now() + 12 * 3600_000).toISOString();
     await db.batch([
       db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(nowIso()),
       db.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)").bind(token, u.id, exp),
+      db.prepare("DELETE FROM login_failures WHERE key=?").bind(userKey),
     ]);
     const secure = url.protocol === "https:" ? "; Secure" : "";
     return json({ ok: true }, 200, { "set-cookie": `sid=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200${secure}` });
@@ -327,19 +366,25 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
         break;
       case "done":
         need(["accepted", "in_progress"]);
+        if (b.actual_minutes != null && b.actual_minutes !== "" && !((int(b.actual_minutes) ?? -1) >= 0 && (int(b.actual_minutes) ?? 0) <= 10_000)) throw new HttpError(400, "เวลาที่ใช้จริงไม่ถูกต้อง");
         sql = "UPDATE requests SET status='done', completed_at=?, actual_minutes=?, started_at=COALESCE(started_at, ?), updated_at=? WHERE id=?";
         args = [now, int(b.actual_minutes), now, now, id];
         break;
       case "override":
         // หัวหน้ากลุ่มแก้ผลคัดกรองของ AI ได้ (เก็บประวัติไว้)
         if (!isHead) throw new HttpError(403, "ดำเนินการได้เฉพาะหัวหน้ากลุ่มหรือผู้ดูแลระบบ");
+        if (b.relevance && !RELEVANCE.includes(String(b.relevance))) throw new HttpError(400, "ระดับความเกี่ยวข้องไม่ถูกต้อง");
+        if (b.priority && !PRIORITY.includes(String(b.priority))) throw new HttpError(400, "ระดับความสำคัญไม่ถูกต้อง");
+        if (b.est_minutes != null && b.est_minutes !== "" && !((int(b.est_minutes) ?? 0) >= 1 && (int(b.est_minutes) ?? 0) <= 2400)) throw new HttpError(400, "เวลาที่ใช้ต้องอยู่ระหว่าง 1–2400 นาที");
         sql = "UPDATE requests SET ai_relevance=COALESCE(?, ai_relevance), ai_priority=COALESCE(?, ai_priority), ai_est_minutes=COALESCE(?, ai_est_minutes), updated_at=? WHERE id=?";
         args = [str(b.relevance, 20) || null, str(b.priority, 20) || null, int(b.est_minutes), now, id];
         break;
       default:
         throw new HttpError(400, "ไม่พบการดำเนินการที่ระบุ");
     }
-    await db.prepare(sql).bind(...args).run();
+    // บันทึกเฉพาะเมื่อสถานะยังเหมือนตอนตรวจสอบ ป้องกันเจ้าหน้าที่สองคนกดพร้อมกัน
+    const res = await db.prepare(`${sql} AND status=?`).bind(...args, status).run();
+    if (!res.meta.changes) throw new HttpError(409, "คำขอนี้เพิ่งมีผู้ดำเนินการไปแล้ว กรุณาโหลดหน้าใหม่เพื่อดูสถานะล่าสุด");
     await logEvent(db, id, u.display_name, action, note || (action === "override" ? JSON.stringify({ relevance: b.relevance, priority: b.priority, est_minutes: b.est_minutes }) : undefined));
     return json(await db.prepare(`${REQUEST_SELECT} WHERE rq.id=?`).bind(id).first());
   }
@@ -386,13 +431,15 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
     await requireStaff(req, db);
     const from = url.searchParams.get("from") ?? "2000-01-01";
     const to = url.searchParams.get("to") ?? "2999-01-01";
+    if (!DATE_RE.test(from) || !DATE_RE.test(to)) throw new HttpError(400, "รูปแบบวันที่ไม่ถูกต้อง (ปปปป-ดด-วว)");
     const { results } = await db
       .prepare(`${REQUEST_SELECT} WHERE rq.ordered_at >= ? AND rq.ordered_at < ? ORDER BY rq.id`)
       .bind(bkkMidnight(from).toISOString(), bkkMidnight(to).toISOString()).all<Record<string, unknown>>();
     const cols = ["code", "ordered_at", "due_at", "lead_hours", "requester_name", "requester_position", "requester_department", "for_department",
       "task_type", "speed_class", "ordered_by", "title", "detail", "quantity", "quantity_unit", "ai_relevance", "ai_relevance_score", "ai_priority", "ai_category", "ai_reason", "ai_suggested_owner",
       "ai_est_minutes", "ai_sop_code", "ai_sla_level", "ai_source", "channel", "ref_doc_no", "recorded_by_name", "is_rush", "needs_head_approval", "status", "decision_by_name", "decision_note", "completed_at", "actual_minutes"];
-    const esc = (v: unknown) => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    // ข้อความที่ขึ้นต้นด้วย = + - @ จะถูก Excel ตีความเป็นสูตร จึงเติม ' นำหน้า
+    const esc = (v: unknown) => { let s = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const csv = "﻿" + [cols.join(","), ...results.map((r) => cols.map((c) => esc(r[c])).join(","))].join("\n");
     return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="requests-${from}-${to}.csv"` } });
   }
@@ -438,6 +485,13 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
     const id = int(b.id);
     const pin = str(b.pin, 64);
     if (id) {
+      const target = await db.prepare("SELECT role, active FROM staff_users WHERE id=?").bind(id).first<{ role: Role; active: number }>();
+      if (!target) throw new HttpError(404, "ไม่พบผู้ใช้ที่ระบุ");
+      if (target.role === "admin" && me.role !== "admin") throw new HttpError(403, "การแก้ไขบัญชีผู้ดูแลระบบ ดำเนินการได้เฉพาะผู้ดูแลระบบเท่านั้น");
+      if (target.role === "admin" && target.active && (role !== "admin" || b.active === false)) {
+        const admins = await db.prepare("SELECT COUNT(*) AS n FROM staff_users WHERE role='admin' AND active=1").first<{ n: number }>();
+        if ((admins?.n ?? 0) <= 1) throw new HttpError(400, "ต้องมีผู้ดูแลระบบที่ใช้งานได้อย่างน้อย 1 บัญชี");
+      }
       await db.prepare("UPDATE staff_users SET display_name=?, role=?, daily_capacity_min=?, active=? WHERE id=?")
         .bind(str(b.display_name, 120), role, int(b.daily_capacity_min) ?? 360, b.active === false ? 0 : 1, id).run();
       if (pin) {

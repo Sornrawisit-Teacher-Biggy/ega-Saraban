@@ -101,20 +101,20 @@ export async function createRequest(
     (is_rush === 1 && ai.relevance !== "in_scope" && r.settings.require_head_for_rush !== "0") ? 1 : 0;
 
   const yearBE = Number(bkkDate().slice(0, 4)) + 543;
-  const countRow = await db.prepare("SELECT COUNT(*) AS n FROM requests WHERE code LIKE ?").bind(`GA${yearBE}-%`).first<{ n: number }>();
-  let seq = (countRow?.n ?? 0) + 1;
   let id: number | undefined;
   const channel = opts.channel ?? "web";
-  for (let attempt = 0; attempt < 5 && id === undefined; attempt++, seq++) {
-    const code = `GA${yearBE}-${String(seq).padStart(4, "0")}`;
+  // ออกเลขที่คำขอ (เลขสูงสุดของปี + 1) ภายในคำสั่ง INSERT เดียว จึงไม่ซ้ำแม้ยื่นพร้อมกันหลายคน
+  const prefix = `GA${yearBE}-`;
+  for (let attempt = 0; attempt < 3 && id === undefined; attempt++) {
     try {
       const res = await db
         .prepare(`INSERT INTO requests (code, requester_id, requester_department_id, for_department_id, task_type, title, detail, quantity, doc_link,
                   ordered_at, due_at, lead_hours, is_rush, ai_relevance, ai_relevance_score, ai_priority, ai_category, ai_reason, ai_references,
                   ai_suggested_owner, ai_est_minutes, ai_advice, ai_source, needs_head_approval, speed_class, ordered_by, quantity_unit, certified, ai_sop_code, ai_sla_level,
                   channel, ref_doc_no, ref_doc_date, recorded_by)
-                  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`)
-        .bind(code, who.id, who.department_id, r.for_department_id, r.task_type, r.title, r.detail, r.quantity, str(b.doc_link, 500),
+                  VALUES ((SELECT ?1 || printf('%04d', COALESCE(MAX(CAST(substr(code, ?2) AS INTEGER)), 0) + 1) FROM requests WHERE code LIKE ?1 || '%'),
+                  ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`)
+        .bind(prefix, prefix.length + 1, who.id, who.department_id, r.for_department_id, r.task_type, r.title, r.detail, r.quantity, str(b.doc_link, 500),
           r.ordered_at, r.due_at, r.lead_hours, is_rush, ai.relevance, ai.relevance_score, ai.priority, ai.category, ai.reason,
           JSON.stringify(ai.references), ai.suggested_owner, ai.est_minutes, ai.advice, ai.source, needs_head, r.speed_class,
           r.ordered_by || null, r.quantity_unit || null, channel === "web" ? 1 : 0, ai.sop_code, ai.sla_level,
