@@ -89,3 +89,15 @@ test("โค้ด Apps Script ที่ฝังรหัสลับจาก�
   vm.runInContext(src, empty);
   assert.match(JSON.parse(empty.doPost({ postData: { contents: JSON.stringify({ action: "ping", secret: "" }) } }).t).error, /ยังไม่มีรหัสลับ/);
 });
+
+test("เวอร์ชันใน package.json ตรงกับประวัติการปรับปรุง และเรียงใหม่สุดก่อน", async () => {
+  const { RELEASES, VERSION } = await import("../src/version.ts");
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(pkg.version, VERSION);
+  const key = (v: string) => v.split(".").map((n) => n.padStart(4, "0")).join(".");
+  for (let i = 1; i < RELEASES.length; i++) {
+    assert.ok(key(RELEASES[i - 1].version) > key(RELEASES[i].version), "เวอร์ชันต้องเรียงจากใหม่ไปเก่า");
+    assert.ok(RELEASES[i - 1].date >= RELEASES[i].date);
+  }
+  for (const r of RELEASES) assert.match(r.date, /^\d{4}-\d{2}-\d{2}$/);
+});

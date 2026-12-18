@@ -15,6 +15,7 @@ import { activeKb, createRequest, logEvent, prepareRequest, REQUEST_SELECT, rout
 import { handleExchange } from "./interop.ts";
 import { CONTACT_CHANNELS, handleContacts, recordUsage } from "./contacts.ts";
 import { handleConnect, withConfig } from "./config.ts";
+import { RELEASES, RELEASED, VERSION } from "./version.ts";
 import { googleEnabled, handleGoogle, syncToSheets, MAX_FILE_BYTES, MAX_FILES_PER_REQUEST } from "./google.ts";
 
 export interface Env {
@@ -88,6 +89,12 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
     if (r) return r;
   }
   const env = await withConfig(raw);
+
+  // เวอร์ชันและประวัติการปรับปรุง: เฉพาะผู้ดูแลระบบ
+  if (p === "/api/admin/version" && method === "GET") {
+    await requireStaff(req, db, ["admin"]);
+    return json({ version: VERSION, released: RELEASED, releases: RELEASES }, 200, { "cache-control": "no-store" });
+  }
 
   // ---------- ทะเบียนหนังสือรับ–ส่ง (FM-GA-01) ----------
   if (p.startsWith("/api/letters")) {

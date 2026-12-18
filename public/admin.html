@@ -30,6 +30,13 @@
 
   <div id="app" class="hidden">
     <h1>การตั้งค่าระบบ</h1>
+    <section class="card hidden" id="verCard">
+      <div class="ver-head">
+        <div><div class="small muted">เวอร์ชันระบบ</div><div class="ver-no" id="verNo"></div></div>
+        <div><div class="small muted">ปรับปรุงล่าสุด</div><div class="ver-date" id="verDate"></div></div>
+      </div>
+      <details class="small" style="margin-top:10px"><summary>ประวัติการปรับปรุง</summary><div id="verLog"></div></details>
+    </section>
 
     <section class="card">
       <h2>หลักเกณฑ์การรับคำขอและทะเบียนหนังสือ</h2>
@@ -196,6 +203,7 @@ async function init() {
   $("#gPing").classList.toggle("hidden", user.role !== "admin");
   isAdmin = user.role === "admin";
   $("#aiCard").classList.toggle("hidden", !isAdmin);
+  if (isAdmin) loadVersion();
   await Promise.all([loadSettings(), loadKb(), loadStaff(), loadUsage(), loadGoogle()]);
 }
 
@@ -240,6 +248,19 @@ $("#keyDel").addEventListener("click", async () => {
   await api("/api/exchange/key", { method: "DELETE" });
   loadSettings();
 });
+
+// ───── เวอร์ชันระบบ (เฉพาะผู้ดูแลระบบ) ─────
+const thDate = (d) => new Date(d + "T00:00:00+07:00").toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Bangkok" });
+async function loadVersion() {
+  try {
+    const v = await api("/api/admin/version");
+    $("#verNo").textContent = `v${v.version}`;
+    $("#verDate").textContent = thDate(v.released);
+    $("#verLog").innerHTML = v.releases.map((r) => `<div class="ver-rel"><b>v${esc(r.version)}</b> <span class="muted">· ${thDate(r.date)}</span>
+      <ul>${r.items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("");
+    $("#verCard").classList.remove("hidden");
+  } catch { /* ไม่แสดงหากไม่มีสิทธิ์ */ }
+}
 
 // ───── Google Sheets / Drive ─────
 const G_TABLE = { requests: "คำขอ", letters: "หนังสือ", contacts: "การติดต่อ", usage: "สถิติ", files: "ไฟล์" };
