@@ -115,7 +115,7 @@
 </dialog>
 
 <script type="module">
-import { $, $$, api, esc, fmtDT, header, todayBkk, LETTER_STATUS, SPEED, SECRET, alertBox, modal, toast, track, labelTable, attachPanel } from "/common.js";
+import { $, $$, api, esc, fmtDT, header, todayBkk, LETTER_STATUS, SPEED, SECRET, alertBox, modal, toast, track, labelTable, attachPanel, showLogin } from "/common.js";
 header("register");
 let meta, me, dir = "in", view = "open", replacesId = null;
 
@@ -335,7 +335,7 @@ async function openDetail(id) {
 
 async function init() {
   const s = await api("/api/session");
-  if (!s.user) { $("#needLogin").classList.remove("hidden"); return; }
+  if (!s.user) { showLogin(); return; }
   me = s.user;
   meta = await api("/api/meta");
   $("#fSpeed").innerHTML = [...meta.speed_classes].reverse().map((x) => `<option value="${x.key}" ${x.key === "normal" ? "selected" : ""}>${x.label}</option>`).join("");

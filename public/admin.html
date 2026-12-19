@@ -182,7 +182,7 @@
   </div>
 </main>
 <script type="module">
-import { $, $$, api, esc, header, confirmBox, alertBox, modal, copyText, fmtMin, fmtDT, toast } from "/common.js";
+import { $, $$, api, esc, header, confirmBox, alertBox, modal, copyText, fmtMin, fmtDT, toast, showLogin } from "/common.js";
 header("admin");
 let kb = [], staff = [], isAdmin = false;
 const form = (f) => Object.fromEntries(new FormData(f));
@@ -195,7 +195,8 @@ async function init() {
   $("#deptList").textContent = meta.departments.map((d) => d.name).join(" · ");
   if (meta.setup_needed) return $("#setupCard").classList.remove("hidden");
   const { user } = await api("/api/session");
-  if (!user || user.role === "staff") return $("#needLogin").classList.remove("hidden");
+  if (!user) return showLogin();
+  if (user.role === "staff") return showLogin("หน้านี้สำหรับหัวหน้ากลุ่มและผู้ดูแลระบบ กรุณาเข้าสู่ระบบด้วยบัญชีที่มีสิทธิ์");
   $("#app").classList.remove("hidden");
   $$(".origin").forEach((e) => (e.textContent = location.origin));
   $("#keyNew").classList.toggle("hidden", user.role !== "admin");

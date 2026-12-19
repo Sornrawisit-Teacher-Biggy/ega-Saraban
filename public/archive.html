@@ -35,12 +35,12 @@
   </div>
 </main>
 <script type="module">
-import { $, api, esc, header } from "/common.js";
+import { $, api, esc, header, showLogin } from "/common.js";
 header("archive");
 const meta = await api("/api/meta");
 $("#schoolName").textContent = meta.school_name;
 const s = await api("/api/session");
-if (!s.user) $("#needLogin").classList.remove("hidden");
+if (!s.user) showLogin();
 else {
   $("#app").classList.remove("hidden");
   const url = s.archive_url;

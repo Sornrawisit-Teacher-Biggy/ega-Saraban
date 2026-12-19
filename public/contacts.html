@@ -58,7 +58,7 @@
   </div>
 </main>
 <script type="module">
-import { $, $$, api, esc, fmtDT, header, todayBkk, modal, toast, track, alertBox, confirmBox, copyText, labelTable } from "/common.js";
+import { $, $$, api, esc, fmtDT, header, todayBkk, modal, toast, track, alertBox, confirmBox, copyText, labelTable, showLogin } from "/common.js";
 header("contacts");
 let meta, data;
 
@@ -199,7 +199,7 @@ function openLog() {
 
 async function init() {
   const s = await api("/api/session");
-  if (!s.user) { $("#needLogin").classList.remove("hidden"); return; }
+  if (!s.user) { showLogin(); return; }
   meta = await api("/api/meta");
   $("#app").classList.remove("hidden");
   $("#date").value = todayBkk();

@@ -14,17 +14,7 @@
 </head>
 <body>
 <main>
-  <section class="card hidden" id="loginCard" style="max-width:420px;margin:40px auto">
-    <h2>เข้าสู่ระบบสำหรับเจ้าหน้าที่</h2>
-    <form id="loginForm">
-      <label>รหัสผ่านผู้ดูแลระบบ</label><input name="pin" type="password" required autocomplete="current-password" autofocus>
-      <details class="small" style="margin-top:8px"><summary>เข้าสู่ระบบด้วยบัญชีอื่น</summary>
-        <label>ชื่อผู้ใช้</label><input name="username" value="admin" autocomplete="username"></details>
-      <div class="error" id="loginErr"></div>
-      <div class="actions"><button class="primary">เข้าสู่ระบบ</button></div>
-    </form>
-    <p class="small muted" id="setupHint"></p>
-  </section>
+  <section class="card hidden" id="needLogin"></section>
 
   <div id="app" class="hidden">
     <div class="row" style="align-items:center">
@@ -61,7 +51,7 @@
 </dialog>
 
 <script type="module">
-import { $, $$, api, esc, fmtDT, fmtLead, fmtMin, header, relTag, priTag, statusTag, REL, PRI, SLA, REQ_CHANNEL, labelTable, attachPanel } from "/common.js";
+import { $, $$, api, esc, fmtDT, fmtLead, fmtMin, header, relTag, priTag, statusTag, REL, PRI, SLA, REQ_CHANNEL, labelTable, attachPanel, showLogin } from "/common.js";
 import { openPromptHelper } from "/prompts.js";
 header("staff");
 let me, tab = "open", meta;
@@ -72,12 +62,15 @@ async function init() {
   const s = await api("/api/session");
   me = s.user;
   if (!me) {
-    $("#loginCard").classList.remove("hidden");
     $("#app").classList.add("hidden");
-    if (meta.setup_needed) $("#setupHint").innerHTML = `ยังไม่มีผู้ใช้ในระบบ — <a href="/admin.html">ตั้งค่าครั้งแรก</a>`;
-    return;
+    if (meta.setup_needed) {
+      const c = $("#needLogin");
+      c.className = "card need-login";
+      c.innerHTML = `<div class="big">🛠️</div><h2>ยังไม่มีบัญชีผู้ใช้ในระบบ</h2><p class="muted">กรุณาตั้งค่าบัญชีผู้ดูแลระบบครั้งแรกก่อนใช้งาน</p><a class="btn primary" href="/admin.html">⚙️ ตั้งค่าครั้งแรก</a>`;
+      return;
+    }
+    return showLogin();
   }
-  $("#loginCard").classList.add("hidden");
   $("#app").classList.remove("hidden");
   $("#who").textContent = `${me.display_name} (${{ staff: "เจ้าหน้าที่", head: "หัวหน้ากลุ่ม", admin: "เจ้าหน้าที่ผู้ดูแลระบบ" }[me.role]})`;
   await load();
@@ -197,11 +190,6 @@ $("#tabs").addEventListener("click", (e) => {
   tab = e.target.dataset.s;
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b === e.target));
   load();
-});
-$("#loginForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  try { await api("/api/login", { method: "POST", body: Object.fromEntries(new FormData(e.target)) }); await init(); }
-  catch (err) { $("#loginErr").textContent = err.message; }
 });
 $("#logout").addEventListener("click", async () => { await api("/api/logout", { method: "POST" }); location.reload(); });
 setInterval(() => { if (me && !$("#dlg").open) load(); }, 60000);

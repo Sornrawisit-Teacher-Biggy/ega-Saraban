@@ -169,6 +169,14 @@ export function header(active) {
     </div>`;
   document.body.append(foot);
 
+  // ปุ่ม "เจ้าหน้าที่" ในหน้าผู้ยื่นคำขอ: ถ้ายังไม่ได้เข้าสู่ระบบ เปิดหน้าต่างเข้าสู่ระบบทันที (ไม่ต้องเปลี่ยนหน้า)
+  head.querySelector(".staff-btn")?.addEventListener("click", async (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    const s = await api("/api/session").catch(() => ({}));
+    if (s.user || await loginDialog({ page: "staff", message: "สำหรับเจ้าหน้าที่ หัวหน้ากลุ่ม และผู้ดูแลระบบ" })) location.href = "/staff.html";
+  });
+
   const clock = head.querySelector("#pwkClock");
   const tick = () => {
     const d = new Date(Date.now() + 7 * 3600e3);
@@ -348,4 +356,92 @@ export async function attachPanel(el, { kind, ref, listPath, canAdd = true, enab
     };
   };
   await draw();
+}
+
+// ───── หน้าต่างเข้าสู่ระบบ (ใช้ร่วมทุกหน้าหลังบ้าน) ─────
+/**
+ * loginDialog({ page, roles, message }) → Promise<boolean> (true = เข้าสู่ระบบสำเร็จ)
+ * page: คีย์ของหน้า (เช่น "reports") ใช้แสดงไอคอนและชื่อหน้า
+ */
+export function loginDialog({ page = PAGE, message = "", closeTo = null } = {}) {
+  const p = PAGES[page] ?? { icon: "🔐", label: "ระบบเจ้าหน้าที่" };
+  const last = localStorage.getItem("last_username") || "";
+  return new Promise((resolve) => {
+    const dlg = document.createElement("dialog");
+    dlg.className = "login-dlg";
+    dlg.setAttribute("aria-labelledby", "loginTitle");
+    dlg.innerHTML = `
+      <div class="lg-head">
+        <div class="lg-ico" aria-hidden="true">${p.icon}</div>
+        <div><h2 id="loginTitle">เข้าสู่ระบบ</h2>
+          <p>${esc(message || `กรุณาเข้าสู่ระบบเพื่อเข้าถึง "${p.label}"`)}</p></div>
+        <button type="button" class="lg-x" aria-label="ปิด">✕</button>
+      </div>
+      <form class="lg-body" novalidate>
+        <label for="lgUser"><span aria-hidden="true">👤</span> ชื่อผู้ใช้</label>
+        <input id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="กรอกชื่อผู้ใช้" value="${esc(last)}">
+        <label for="lgPin"><span aria-hidden="true">🔒</span> รหัสผ่าน</label>
+        <div class="lg-pw"><input id="lgPin" name="pin" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่าน" required>
+          <button type="button" class="lg-eye" aria-label="แสดงรหัสผ่าน" title="แสดง/ซ่อนรหัสผ่าน">👁️</button></div>
+        <div class="lg-err" role="alert" aria-live="polite"></div>
+        <button class="lg-go" type="submit"><span aria-hidden="true">➡️</span> เข้าสู่ระบบ</button>
+        <a class="lg-link" href="/staff.html">🔐 เข้าสู่ระบบเจ้าหน้าที่</a>
+        <p class="lg-hint">💡 หากลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบ (กลุ่มบริหารทั่วไป)</p>
+      </form>`;
+    document.body.append(dlg);
+    const form = dlg.querySelector("form"), err = dlg.querySelector(".lg-err"), go = dlg.querySelector(".lg-go");
+    const user = dlg.querySelector("#lgUser"), pin = dlg.querySelector("#lgPin");
+    if (page === "staff") dlg.querySelector(".lg-link").remove();
+    let done = false;
+    const finish = (ok) => {
+      if (done) return; done = true; dlg.close(); dlg.remove(); resolve(ok);
+      if (!ok && closeTo) location.href = closeTo;
+    };
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); finish(false); });
+    dlg.querySelector(".lg-x").onclick = () => finish(false);
+    dlg.querySelector(".lg-eye").onclick = (e) => {
+      const show = pin.type === "password";
+      pin.type = show ? "text" : "password";
+      e.currentTarget.textContent = show ? "🙈" : "👁️";
+      e.currentTarget.setAttribute("aria-label", show ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน");
+      pin.focus();
+    };
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      err.textContent = "";
+      if (!pin.value) { err.textContent = "⚠️ กรุณากรอกรหัสผ่าน"; pin.focus(); return; }
+      go.disabled = true; go.innerHTML = `<span aria-hidden="true">⏳</span> กำลังตรวจสอบ…`;
+      try {
+        const username = user.value.trim().toLowerCase() || "admin";
+        await api("/api/login", { method: "POST", body: { username, pin: pin.value } });
+        localStorage.setItem("last_username", username);
+        go.innerHTML = `<span aria-hidden="true">✅</span> เข้าสู่ระบบสำเร็จ`;
+        setTimeout(() => finish(true), 250);
+      } catch (ex) {
+        err.textContent = `${ex.status === 429 ? "⛔" : "⚠️"} ${ex.message}`;
+        pin.select();
+        go.disabled = false; go.innerHTML = `<span aria-hidden="true">➡️</span> เข้าสู่ระบบ`;
+        dlg.querySelector(".lg-body").classList.remove("shake"); void dlg.offsetWidth; dlg.querySelector(".lg-body").classList.add("shake");
+      }
+    });
+    dlg.showModal();
+    (last ? pin : user).focus();
+  });
+}
+
+/** แสดงการ์ด "ต้องเข้าสู่ระบบ" ในหน้า พร้อมเปิดหน้าต่างเข้าสู่ระบบทันที (สำเร็จแล้วโหลดหน้าใหม่) */
+export function showLogin(message = "", { page = PAGE, auto = true } = {}) {
+  const p = PAGES[page] ?? { icon: "🔐", label: "ระบบเจ้าหน้าที่" };
+  const card = document.getElementById("needLogin");
+  const open = async () => { if (await loginDialog({ page, message })) location.reload(); };
+  if (card) {
+    card.className = "card need-login";
+    card.innerHTML = `<div class="big" aria-hidden="true">${p.icon}</div>
+      <h2 style="margin:6px 0">ต้องเข้าสู่ระบบก่อนใช้งาน "${esc(p.label)}"</h2>
+      <p class="muted" style="margin:0 0 14px">${esc(message || "สำหรับเจ้าหน้าที่กลุ่มบริหารทั่วไป หัวหน้ากลุ่ม และผู้ดูแลระบบ")}</p>
+      <button class="primary" type="button">🔐 เข้าสู่ระบบ</button>
+      <p class="small muted" style="margin-top:14px"><a href="/">📝 ไปหน้ายื่นคำขอรับบริการ</a></p>`;
+    card.querySelector("button").onclick = open;
+  }
+  if (auto) open();
 }

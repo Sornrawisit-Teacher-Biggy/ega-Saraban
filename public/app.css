@@ -377,3 +377,33 @@ h2 .th { font-size: .8em; }
 .ver-no, .ver-date { font-family: "Prompt", "Sarabun", system-ui, sans-serif; font-weight: 700; font-size: 1.35rem; color: var(--orange-d); }
 .ver-rel { margin-top: 10px; }
 .ver-rel ul { margin: 4px 0 0; padding-left: 1.3em; }
+
+/* ───── หน้าต่างเข้าสู่ระบบ ───── */
+dialog.login-dlg { width: min(440px, calc(100vw - 24px)); max-width: 440px; height: fit-content; min-height: 0; max-height: calc(100dvh - 24px); margin: auto; border: 0; border-radius: 22px; padding: 0; overflow: auto; box-shadow: 0 24px 60px -20px rgba(120, 45, 10, .55); }
+dialog.login-dlg::backdrop { background: rgba(58, 42, 32, .45); backdrop-filter: blur(3px); }
+.login-dlg .lg-head { position: relative; display: flex; gap: 14px; align-items: center; padding: 22px 52px 22px 20px; color: #fff; background: linear-gradient(120deg, var(--orange-dd), var(--orange-d) 55%, var(--orange)); }
+.login-dlg .lg-ico { flex: 0 0 auto; width: 58px; height: 58px; border-radius: 16px; display: grid; place-items: center; font-size: 30px; background: rgba(255, 255, 255, .2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .25); }
+.login-dlg h2 { margin: 0; color: #fff; font-size: 24px; font-weight: 700; }
+.login-dlg .lg-head p { margin: 2px 0 0; font-size: 15px; font-weight: 500; opacity: .95; }
+.login-dlg .lg-x { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
+.login-dlg .lg-x:hover, .login-dlg .lg-x:focus-visible { background: rgba(255, 255, 255, .18); }
+.login-dlg .lg-body { padding: 20px; display: flex; flex-direction: column; }
+.login-dlg label { display: flex; gap: 8px; align-items: center; margin: 6px 0 8px; font-family: "Prompt", "Sarabun", system-ui, sans-serif; font-weight: 600; font-size: 16px; color: var(--ink); }
+.login-dlg input { width: 100%; font-size: 17px; padding: 13px 16px; border-radius: 14px; border: 1.5px solid #E6D3C4; margin-bottom: 10px; }
+.login-dlg .lg-pw { position: relative; }
+.login-dlg .lg-pw input { padding-right: 54px; }
+.login-dlg .lg-eye { position: absolute; right: 6px; top: 5px; width: 44px; height: 44px; border: 0; background: transparent; font-size: 20px; cursor: pointer; border-radius: 10px; }
+.login-dlg .lg-err { color: #B42318; font-size: 14px; margin: 0 0 10px; }
+.login-dlg .lg-err:empty { display: none; }
+.login-dlg .lg-go { width: 100%; padding: 15px; margin-top: 4px; border: 0; border-radius: 16px; font-family: "Prompt", "Sarabun", system-ui, sans-serif; font-size: 18px; font-weight: 700; color: #fff; background: linear-gradient(120deg, var(--orange-dd), var(--orange-d)); box-shadow: 0 10px 22px -12px rgba(166, 60, 16, .9); cursor: pointer; }
+.login-dlg .lg-go:hover:not(:disabled) { filter: brightness(1.06); }
+.login-dlg .lg-go:disabled { opacity: .8; cursor: progress; }
+.login-dlg .lg-link { display: block; text-align: center; margin: 16px 0 2px; font-weight: 600; color: var(--orange-dd); text-decoration: none; }
+.login-dlg .lg-link:hover { text-decoration: underline; }
+.login-dlg .lg-hint { margin: 10px 0 0; text-align: center; font-size: 13px; color: var(--smoke, #7a6a60); }
+.login-dlg .shake { animation: lg-shake .35s; }
+@keyframes lg-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .login-dlg .shake { animation: none; } }
+/* ปุ่มเปิดหน้าต่างเข้าสู่ระบบในการ์ดแจ้งเตือน */
+.need-login { text-align: center; padding: 28px 18px; }
+.need-login .big { font-size: 42px; }

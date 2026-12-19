@@ -72,7 +72,7 @@
   </div>
 </main>
 <script type="module">
-import { $, api, esc, fmtMin, fmtLead, header, todayBkk, STATUS, enableTips } from "/common.js";
+import { $, api, esc, fmtMin, fmtLead, header, todayBkk, STATUS, enableTips, showLogin } from "/common.js";
 header("reports");
 let meta;
 const pct = (x) => (x == null ? "-" : `${Math.round(x * 100)}%`);
@@ -189,7 +189,7 @@ meta = await api("/api/meta");
 $("#schoolName").textContent = meta.school_name;
 $("#date").value = todayBkk();
 const { user } = await api("/api/session");
-if (!user) $("#needLogin").classList.remove("hidden");
+if (!user) showLogin();
 else { $("#app").classList.remove("hidden"); enableTips($("#app")); load(); }
 </script>
 </body>
