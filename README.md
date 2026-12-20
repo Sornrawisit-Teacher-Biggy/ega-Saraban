@@ -29,7 +29,9 @@
 | `/library.html` คลังแบบฟอร์มอ้างอิง | เจ้าหน้าที่ (ค้นหา/ดูตัวอย่าง/ดาวน์โหลด) · ผู้ดูแล (เชื่อมโฟลเดอร์, ⭐ เลือกใช้) | ค้นหาแบบฟอร์มจากโฟลเดอร์ในคอมพิวเตอร์ของสำนักงานและ Google Drive, เรียกดูตามโฟลเดอร์, ดูตัวอย่าง PDF/Word/Excel/รูป/CSV ในเบราว์เซอร์ |
 | `/admin.html` ตั้งค่า | หัวหน้ากลุ่ม / ผู้ดูแล | ตั้งค่าครั้งแรก, ข้อตกลงการรับงาน, ผู้รับผิดชอบรายฝ่าย, กุญแจเชื่อมต่อระบบ, สถิติการใช้งานหลังบ้าน, ฐานความรู้ AI, ผู้ใช้, กลุ่มงาน |
 
-บทบาท: `staff` เจ้าหน้าที่ (รับงานนอกขอบข่ายเองไม่ได้) · `head` หัวหน้ากลุ่ม (อนุมัติ/ปรับผล AI/ตั้งค่า) · `admin`
+บทบาท: `staff` เจ้าหน้าที่ (รับงานนอกขอบข่ายเองไม่ได้) · `head` หัวหน้ากลุ่ม (อนุมัติ/ปรับผล AI/ตั้งค่า) · `admin` ผู้ดูแลระบบ (เพิ่ม/ลดบัญชีผู้ใช้และทีมงาน)
+
+การเข้าสู่ระบบหลังบ้านเป็นไปตาม **PWK Admin Standard** (`docs/ADMIN-STANDARD.md`): บัญชีผู้ดูแลหลัก `Admin424` ลบ/ระงับไม่ได้ ไม่มีรหัสผ่านในซอร์สโค้ด
 
 ## เทคโนโลยี
 
@@ -60,7 +62,7 @@ cp .dev.vars.example .dev.vars   # ใส่ ADMIN_PASSWORD และ ANTHROPIC_
 npm run dev
 ```
 
-เปิด http://localhost:8787/staff.html แล้วเข้าด้วยรหัสผ่านใน `ADMIN_PASSWORD`
+เปิด http://localhost:8787/staff.html แล้วเข้าด้วยชื่อผู้ใช้ `Admin424` และรหัสผ่านใน `ADMIN_PASSWORD`
 
 ## ติดตั้งจริงบน Cloudflare (จากหน้า Dashboard)
 
@@ -74,7 +76,7 @@ npm run dev
    - Build command: เว้นว่าง · Deploy command: `npx wrangler deploy`
 4. กด **Create and deploy** แล้วรอจนสำเร็จ
 5. ไปที่ Worker `general-esaraban` → **Settings → Variables and Secrets** → Add:
-   - `ADMIN_PASSWORD` (ชนิด Secret) = รหัสผ่านของเจ้าหน้าที่สำนักงาน
+   - `ADMIN_PASSWORD` (ชนิด Secret, ไม่บังคับ) = รหัสผ่านตั้งต้นของบัญชีผู้ดูแลหลัก `Admin424` ใช้เฉพาะตอนฐานข้อมูลยังไม่มีผู้ใช้
    - `ANTHROPIC_API_KEY` (ชนิด Secret, ไม่บังคับ) = เปิดการคัดกรองด้วย AI
    - `GSYNC_URL` และ `GSYNC_SECRET` (ชนิด Secret, ไม่บังคับ) = เปิดการเก็บข้อมูลใน Google Sheets และไฟล์แนบใน Google Drive ตาม [docs/GOOGLE.md](docs/GOOGLE.md)
    - ทั้งสามค่านี้**ตั้งจากหน้า "ตั้งค่าระบบ" ของเว็บได้เลย** (บัญชี admin) ไม่จำเป็นต้องเข้า Cloudflare

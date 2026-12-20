@@ -212,6 +212,10 @@ label.check input { width: auto; margin-top: 5px; }
 .pwk-nav a.on { background: linear-gradient(135deg, var(--orange-2), var(--orange)); color: #fff; box-shadow: 0 8px 18px -10px rgba(210, 80, 26, .8); }
 .pwk-nav a.staff-btn { margin-left: auto; }
 .pwk-nav a:last-child:not(.on):not(.staff-btn) { margin-left: auto; }
+.pwk-nav .nav-user { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.nav-user .nu-who { display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; font: 500 14px "Prompt", sans-serif; color: var(--smoke-d); white-space: nowrap; }
+.nav-user .nu-who small { color: var(--text-secondary); font-weight: 400; }
+.nav-user .nu-btn { padding: 6px 10px; border-radius: 10px; font-size: 14px; white-space: nowrap; }
 .site-foot { margin-top: 12px; }
 
 @media (max-width: 700px) {
@@ -221,6 +225,9 @@ label.check input { width: auto; margin-top: 5px; }
   .hero.compact .hero-art { display: none; }
   .pwk-nav { overflow-x: auto; flex-wrap: nowrap; }
   .pwk-nav a { flex: none; padding: 6px 11px; font-size: 14px; }
+  .nav-user .nu-btn span, .nav-user .nu-who small, .nav-user .nu-who b { display: none; }
+  .pwk-nav .nav-user { position: sticky; right: 0; background: rgba(255, 255, 255, .97); padding-left: 4px; box-shadow: -10px 0 10px -6px rgba(255, 255, 255, .95), 8px 0 0 0 rgba(255, 255, 255, .97); }
+  .nav-user .nu-who { padding: 0 2px; font-size: 18px; }
   dl.kv { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -400,6 +407,7 @@ dialog.login-dlg::backdrop { background: rgba(58, 42, 32, .45); backdrop-filter:
 .login-dlg .lg-go:disabled { opacity: .8; cursor: progress; }
 .login-dlg .lg-link { display: block; text-align: center; margin: 16px 0 2px; font-weight: 600; color: var(--orange-dd); text-decoration: none; }
 .login-dlg .lg-link:hover { text-decoration: underline; }
+.login-dlg .lg-std { margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--smoke, #7a6a60); opacity: .85; }
 .login-dlg .lg-hint { margin: 10px 0 0; text-align: center; font-size: 13px; color: var(--smoke, #7a6a60); }
 .login-dlg .shake { animation: lg-shake .35s; }
 @keyframes lg-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
@@ -446,3 +454,9 @@ dialog.login-dlg::backdrop { background: rgba(58, 42, 32, .45); backdrop-filter:
   .lib-item { flex-wrap: wrap; }
   .lib-acts { width: 100%; justify-content: flex-end; }
 }
+
+/* ---------- บัญชีผู้ใช้และทีมงาน ---------- */
+.users-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.users-tbl tr.off td { opacity: .6; }
+.users-acts { white-space: nowrap; }
+.users-acts button { margin: 2px 0; }

@@ -15,14 +15,15 @@
 <body>
 <main>
   <section class="card hidden" id="setupCard" style="max-width:520px;margin:30px auto">
-    <h2>ตั้งค่าครั้งแรก</h2>
-    <p class="muted">สร้างบัญชีผู้ดูแลระบบ (แนะนำ: หัวหน้ากลุ่มบริหารทั่วไป) ระบบจะเพิ่มฐานความรู้ตั้งต้นให้อัตโนมัติ</p>
+    <h2>🛡️ ตั้งค่าครั้งแรก — บัญชีผู้ดูแลหลัก</h2>
+    <p class="muted">ตามมาตรฐาน PWK Admin Standard บัญชีผู้ดูแลหลักใช้ชื่อผู้ใช้ <b>Admin424</b> (ลบ/ระงับไม่ได้) ตั้งรหัสผ่านด้านล่าง ระบบจะเพิ่มฐานความรู้ตั้งต้นให้อัตโนมัติ</p>
     <form id="setupForm">
-      <label>ชื่อที่แสดง</label><input name="display_name" required>
-      <label>ชื่อผู้ใช้ (ภาษาอังกฤษ)</label><input name="username" required pattern="[a-zA-Z0-9_.\-]{3,40}">
-      <label>รหัสผ่าน (อย่างน้อย 6 ตัว)</label><input name="pin" type="password" required minlength="6">
+      <label>ชื่อผู้ใช้ (Username)</label><input value="Admin424" disabled>
+      <label>ชื่อที่แสดง</label><input name="display_name" value="ผู้ดูแลระบบ" required>
+      <label>รหัสผ่าน (Password) <span class="hint" data-rule></span></label><input name="password" type="password" required autocomplete="new-password">
+      <label>ยืนยันรหัสผ่าน</label><input name="password2" type="password" required autocomplete="new-password">
       <div class="error" id="setupErr"></div>
-      <div class="actions"><button class="primary">สร้างบัญชี</button></div>
+      <div class="actions"><button class="primary">สร้างบัญชีผู้ดูแลหลัก</button></div>
     </form>
   </section>
 
@@ -150,23 +151,10 @@
       </form>
     </section>
 
-    <section class="card">
-      <h2>ผู้ใช้งานระบบ (เจ้าหน้าที่และหัวหน้ากลุ่ม)</h2>
-      <table><thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อ</th><th>บทบาท</th><th class="num">กำลังงาน/วัน</th><th>สถานะ</th><th></th></tr></thead><tbody id="staffBody"></tbody></table>
-      <h3 style="margin-top:16px" id="staffFormTitle">เพิ่มผู้ใช้</h3>
-      <form id="staffForm">
-        <input type="hidden" name="id">
-        <div class="row">
-          <div><label>ชื่อผู้ใช้</label><input name="username"></div>
-          <div><label>ชื่อที่แสดง</label><input name="display_name" required></div>
-          <div><label>บทบาท</label><select name="role"><option value="staff">เจ้าหน้าที่</option><option value="head">หัวหน้ากลุ่ม</option><option value="admin">ผู้ดูแลระบบ</option></select></div>
-          <div><label>กำลังงาน/วัน (นาที)</label><input name="daily_capacity_min" type="number" value="360"></div>
-          <div><label>รหัสผ่าน <span class="hint">(เว้นว่าง = ไม่เปลี่ยน)</span></label><input name="pin" type="password" minlength="6"></div>
-          <div><label>สถานะ</label><select name="active"><option value="1">ใช้งาน</option><option value="0">ปิด</option></select></div>
-        </div>
-        <div class="error" id="staffErr"></div>
-        <div class="actions"><button class="primary">บันทึกผู้ใช้</button><button type="reset">ล้างฟอร์ม</button></div>
-      </form>
+    <section class="card" id="usersCard">
+      <div class="users-head"><h2 style="margin:0">👥 บัญชีผู้ใช้และทีมงาน</h2><button class="primary" id="userAdd" type="button">➕ เพิ่มบัญชี</button></div>
+      <p class="small muted" id="usersNote"></p>
+      <div style="overflow-x:auto"><table class="users-tbl"><thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อที่แสดง</th><th>บทบาท</th><th class="num">กำลังงาน/วัน</th><th>สถานะ</th><th>เข้าใช้ล่าสุด</th><th></th></tr></thead><tbody id="staffBody"></tbody></table></div>
     </section>
 
     <section class="card">
@@ -183,9 +171,9 @@
   </div>
 </main>
 <script type="module">
-import { $, $$, api, esc, header, confirmBox, alertBox, modal, copyText, fmtMin, fmtDT, toast, showLogin } from "/common.js";
+import { $, $$, api, esc, header, confirmBox, alertBox, modal, copyText, fmtMin, fmtDT, toast, showLogin, changePasswordDialog, passwordProblem, PASSWORD_RULE } from "/common.js";
 header("admin");
-let kb = [], staff = [], isAdmin = false, meta = {};
+let kb = [], staff = [], isAdmin = false, meta = {}, me = null;
 const form = (f) => Object.fromEntries(new FormData(f));
 const F = (f, name) => f.elements.namedItem(name);
 
@@ -194,7 +182,7 @@ async function init() {
   $("#schoolName").textContent = meta.school_name;
   $("#publicUrl").textContent = location.origin + "/";
   $("#deptList").textContent = meta.departments.map((d) => d.name).join(" · ");
-  if (meta.setup_needed) return $("#setupCard").classList.remove("hidden");
+  if (meta.setup_needed) { $("#setupCard [data-rule]").textContent = `(${PASSWORD_RULE})`; return $("#setupCard").classList.remove("hidden"); }
   const { user } = await api("/api/session");
   if (!user) return showLogin();
   if (user.role === "staff") return showLogin("หน้านี้สำหรับหัวหน้ากลุ่มและผู้ดูแลระบบ กรุณาเข้าสู่ระบบด้วยบัญชีที่มีสิทธิ์");
@@ -204,6 +192,7 @@ async function init() {
   $("#keyDel").classList.toggle("hidden", user.role !== "admin");
   $("#gPing").classList.toggle("hidden", user.role !== "admin");
   isAdmin = user.role === "admin";
+  me = user;
   $("#aiCard").classList.toggle("hidden", !isAdmin);
   if (isAdmin) loadVersion();
   await Promise.all([loadSettings(), loadKb(), loadStaff(), loadUsage(), loadGoogle()]);
@@ -283,7 +272,7 @@ async function loadGoogle() {
   $("#gState").className = `notice small ${g.enabled ? "" : "warn"}`;
   $("#gState").innerHTML = g.enabled
     ? `🟢 เชื่อมต่อแล้ว · ${last}<br>รอส่ง: คำขอ ${g.pending?.requests ?? 0} รายการ · สถิติ ${g.pending?.usage ?? 0} รายการ`
-    : `🟠 ยังไม่ได้เชื่อมต่อ Google${isAdmin ? " — ทำตาม 5 ขั้นตอนด้านล่าง" : " — กรุณาแจ้งผู้ดูแลระบบ (บัญชี admin) ให้ดำเนินการในหน้านี้"}
+    : `🟠 ยังไม่ได้เชื่อมต่อ Google${isAdmin ? " — ทำตาม 5 ขั้นตอนด้านล่าง" : " — กรุณาแจ้งผู้ดูแลระบบ (Admin424) ให้ดำเนินการในหน้านี้"}
        (ระหว่างนี้ข้อมูลยังเก็บครบในฐานข้อมูลของระบบ และจะส่งย้อนหลังให้ทั้งหมดเมื่อเชื่อมต่อสำเร็จ)`;
   const link = (u, t) => (u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${t}</a>` : "");
   $("#gLinks").innerHTML = [link(g.sheet_url, "📊 เปิด Google Sheets"), link(g.folder_url, "📁 เปิดโฟลเดอร์ไฟล์"), link(g.bigdata_url, "🗄️ เปิด Bigdata")].filter(Boolean).join(" · ");
@@ -365,16 +354,105 @@ async function loadKb() {
     `<tr><td>${esc(d.title)}</td><td>${esc(d.category)}</td><td class="num">${d.content.length.toLocaleString()} ตัวอักษร</td><td>${d.active ? "✅" : "—"}</td>
      <td><button class="small" data-edit="${d.id}">แก้ไข</button> <button class="small danger" data-del="${d.id}">ลบ</button></td></tr>`).join("")}</tbody></table>`;
 }
+const ROLE_TH = { staff: "เจ้าหน้าที่", head: "หัวหน้ากลุ่ม", admin: "ผู้ดูแลระบบ" };
 async function loadStaff() {
   staff = await api("/api/staff");
-  const roles = { staff: "เจ้าหน้าที่", head: "หัวหน้ากลุ่ม", admin: "ผู้ดูแลระบบ" };
-  $("#staffBody").innerHTML = staff.map((u) => `<tr><td>${esc(u.username)}</td><td>${esc(u.display_name)}</td><td>${roles[u.role]}</td>
-    <td class="num">${u.daily_capacity_min}</td><td>${u.active ? "ใช้งาน" : "ปิด"}</td><td><button class="small" data-edit="${u.id}">แก้ไข</button></td></tr>`).join("");
+  $("#userAdd").classList.toggle("hidden", !isAdmin);
+  $("#usersNote").innerHTML = isAdmin
+    ? `ผู้ดูแลระบบเพิ่ม/แก้ไข/ระงับ/ลบบัญชี และตั้งรหัสผ่านใหม่ให้ทีมงานได้ · รหัสผ่าน ${PASSWORD_RULE} · 👑 Admin424 คือบัญชีผู้ดูแลหลัก (ลบ/ระงับไม่ได้ รหัสผ่านเปลี่ยนได้โดยเจ้าของบัญชีเท่านั้น)`
+    : "การเพิ่มหรือลดบัญชีผู้ใช้ ดำเนินการได้เฉพาะผู้ดูแลระบบ";
+  $("#staffBody").innerHTML = staff.map((u) => {
+    const acts = !isAdmin ? "" : u.is_owner
+      ? (u.id === me.id ? `<button class="small" data-act="edit">✏️ แก้ไข</button> <button class="small" data-act="mypw">🔑 เปลี่ยนรหัสผ่าน</button>` : `<span class="small muted">🔒 บัญชีผู้ดูแลหลัก</span>`)
+      : `<button class="small" data-act="edit">✏️ แก้ไข</button> <button class="small" data-act="pw">🔑 ตั้งรหัสผ่าน</button>
+         ${u.id === me.id ? "" : `<button class="small" data-act="toggle">${u.active ? "⏸️ ระงับ" : "▶️ เปิดใช้"}</button> <button class="small danger" data-act="del">🗑️ ลบ</button>`}`;
+    return `<tr data-id="${u.id}" class="${u.active ? "" : "off"}"><td>${u.is_owner ? "👑 " : ""}<b>${esc(u.is_owner ? "Admin424" : u.username)}</b>${u.id === me.id ? ` <span class="tag">คุณ</span>` : ""}</td>
+      <td>${esc(u.display_name)}</td><td>${ROLE_TH[u.role]}</td><td class="num">${u.daily_capacity_min}</td>
+      <td>${u.active ? `<span class="tag ok">ใช้งาน</span>` : `<span class="tag late">ระงับ</span>`}</td>
+      <td class="small">${u.last_login_at ? fmtDT(u.last_login_at) : "—"}</td><td class="users-acts">${acts}</td></tr>`;
+  }).join("");
 }
+function userForm(u = null) {
+  const roleOpts = Object.entries(ROLE_TH).map(([k, v]) => `<option value="${k}" ${u?.role === k ? "selected" : ""}>${v}</option>`).join("");
+  return `${u ? `<p class="small muted" style="margin-top:0">ชื่อผู้ใช้: <b>${esc(u.is_owner ? "Admin424" : u.username)}</b></p>`
+      : `<label for="ufUser">ชื่อผู้ใช้ (Username) <span class="hint">ภาษาอังกฤษ ตัวเลข . _ - (3–40 ตัว)</span></label><input id="ufUser" maxlength="40" autocapitalize="none" spellcheck="false" autocomplete="off">`}
+    <label for="ufName">ชื่อที่แสดง</label><input id="ufName" maxlength="120" value="${esc(u?.display_name ?? "")}">
+    <div class="row"><div><label for="ufRole">บทบาท</label><select id="ufRole" ${u?.is_owner ? "disabled" : ""}>${roleOpts}</select></div>
+      <div><label for="ufCap">กำลังงาน/วัน (นาที)</label><input id="ufCap" type="number" min="0" max="1440" value="${u?.daily_capacity_min ?? 360}"></div></div>
+    ${u ? "" : `<label for="ufPw">รหัสผ่าน (Password) <span class="hint">${PASSWORD_RULE}</span></label><input id="ufPw" type="password" autocomplete="new-password" maxlength="64">
+      <label for="ufPw2">ยืนยันรหัสผ่าน</label><input id="ufPw2" type="password" autocomplete="new-password" maxlength="64">`}`;
+}
+const pwCheck = (d, a, b) => {
+  const pw = d.querySelector(a).value;
+  return passwordProblem(pw) || (pw !== d.querySelector(b).value ? "ยืนยันรหัสผ่านไม่ตรงกัน" : "");
+};
+$("#userAdd").addEventListener("click", async () => {
+  const ok = await modal({ title: "➕ เพิ่มบัญชีผู้ใช้/ทีมงาน", html: userForm(), actions: [{ label: "ยกเลิก", value: null }, {
+    label: "สร้างบัญชี", cls: "primary", value: true,
+    validate: async (d) => {
+      const username = d.querySelector("#ufUser").value.trim();
+      if (!/^[A-Za-z0-9_.-]{3,40}$/.test(username)) return "ชื่อผู้ใช้ต้องเป็นภาษาอังกฤษ ตัวเลข หรือ . _ - ยาว 3–40 ตัวอักษร";
+      const bad = pwCheck(d, "#ufPw", "#ufPw2"); if (bad) return bad;
+      try {
+        await api("/api/staff", { method: "POST", body: { username, display_name: d.querySelector("#ufName").value.trim(), role: d.querySelector("#ufRole").value,
+          daily_capacity_min: Number(d.querySelector("#ufCap").value), password: d.querySelector("#ufPw").value } });
+        return "";
+      } catch (ex) { return ex.message; }
+    } }], onOpen: (d) => d.querySelector("#ufUser").focus() });
+  if (ok) { toast("✅ สร้างบัญชีแล้ว"); await loadStaff(); }
+});
+$("#staffBody").addEventListener("click", async (e) => {
+  const act = e.target.closest("button")?.dataset.act;
+  if (!act) return;
+  const u = staff.find((x) => x.id === Number(e.target.closest("tr").dataset.id));
+  const name = esc(u.is_owner ? "Admin424" : u.username);
+  try {
+    if (act === "mypw") return changePasswordDialog({ username: "Admin424" });
+    if (act === "edit") {
+      const ok = await modal({ title: `✏️ แก้ไขบัญชี ${name}`, html: userForm(u), actions: [{ label: "ยกเลิก", value: null }, {
+        label: "บันทึก", cls: "primary", value: true,
+        validate: async (d) => {
+          try {
+            await api(`/api/staff/${u.id}`, { method: "PATCH", body: { display_name: d.querySelector("#ufName").value.trim(),
+              ...(u.is_owner ? {} : { role: d.querySelector("#ufRole").value }), daily_capacity_min: Number(d.querySelector("#ufCap").value) } });
+            return "";
+          } catch (ex) { return ex.message; }
+        } }] });
+      if (ok) toast("บันทึกแล้ว");
+    }
+    if (act === "pw") {
+      const ok = await modal({ title: `🔑 ตั้งรหัสผ่านใหม่ให้ ${name}`,
+        html: `<p class="small muted" style="margin-top:0">${PASSWORD_RULE} · ผู้ใช้จะถูกออกจากระบบทุกเครื่อง แจ้งรหัสผ่านใหม่ให้ผู้ใช้โดยตรง (ไม่ส่งในกลุ่มแชต)</p>
+          <label for="rpPw">รหัสผ่านใหม่</label><input id="rpPw" type="password" autocomplete="new-password" maxlength="64">
+          <label for="rpPw2">ยืนยันรหัสผ่านใหม่</label><input id="rpPw2" type="password" autocomplete="new-password" maxlength="64">`,
+        actions: [{ label: "ยกเลิก", value: null }, { label: "ตั้งรหัสผ่าน", cls: "primary", value: true,
+          validate: async (d) => {
+            const bad = pwCheck(d, "#rpPw", "#rpPw2"); if (bad) return bad;
+            try { await api(`/api/staff/${u.id}/password`, { method: "POST", body: { password: d.querySelector("#rpPw").value } }); return ""; }
+            catch (ex) { return ex.message; }
+          } }], onOpen: (d) => d.querySelector("#rpPw").focus() });
+      if (ok) toast("✅ ตั้งรหัสผ่านใหม่แล้ว");
+    }
+    if (act === "toggle") {
+      if (u.active && !(await confirmBox(`ระงับการใช้งานบัญชี <b>${name}</b>? ผู้ใช้จะถูกออกจากระบบทันที (เปิดใช้ใหม่ได้ภายหลัง)`, { ok: "ระงับ", danger: true }))) return;
+      await api(`/api/staff/${u.id}`, { method: "PATCH", body: { active: !u.active } });
+      toast(u.active ? "⏸️ ระงับบัญชีแล้ว" : "▶️ เปิดใช้บัญชีแล้ว");
+    }
+    if (act === "del") {
+      if (!(await confirmBox(`ลบบัญชี <b>${name}</b> (${esc(u.display_name)}) ออกจากระบบ? เข้าสู่ระบบไม่ได้อีก แต่ประวัติงานที่เคยทำยังคงอยู่`, { ok: "ลบบัญชี", danger: true }))) return;
+      await api(`/api/staff/${u.id}`, { method: "DELETE" });
+      toast("🗑️ ลบบัญชีแล้ว");
+    }
+  } catch (ex) { alertBox(esc(ex.message)); }
+  await loadStaff();
+});
 
 $("#setupForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  try { await api("/api/setup", { method: "POST", body: form(e.target) }); await alertBox("สร้างบัญชีแล้ว กรุณาเข้าสู่ระบบ"); location.href = "/staff.html"; }
+  const b = form(e.target);
+  const bad = passwordProblem(b.password) || (b.password !== b.password2 ? "ยืนยันรหัสผ่านไม่ตรงกัน" : "");
+  if (bad) { $("#setupErr").textContent = bad; return; }
+  try { await api("/api/setup", { method: "POST", body: { display_name: b.display_name, password: b.password } }); await alertBox("สร้างบัญชีผู้ดูแลหลัก <b>Admin424</b> แล้ว กรุณาเข้าสู่ระบบ"); location.reload(); }
   catch (err) { $("#setupErr").textContent = err.message; }
 });
 $("#ownersTpl").onclick = () => {
@@ -413,22 +491,6 @@ $("#kbForm").addEventListener("submit", async (e) => {
   b.active = b.active === "1";
   try { await api("/api/kb", { method: "POST", body: b }); e.target.reset(); F(e.target, "id").value = ""; $("#kbFormTitle").textContent = "เพิ่มเอกสาร"; await loadKb(); }
   catch (err) { $("#kbErr").textContent = err.message; }
-});
-$("#staffBody").addEventListener("click", (e) => {
-  const u = staff.find((x) => x.id === Number(e.target.dataset.edit));
-  if (!u) return;
-  const f = $("#staffForm");
-  F(f, "id").value = u.id; F(f, "username").value = u.username; F(f, "username").disabled = true; F(f, "display_name").value = u.display_name;
-  F(f, "role").value = u.role; F(f, "daily_capacity_min").value = u.daily_capacity_min; F(f, "active").value = u.active ? "1" : "0";
-  $("#staffFormTitle").textContent = `แก้ไขผู้ใช้ ${u.username}`;
-});
-$("#staffForm").addEventListener("reset", (e) => { F(e.target, "username").disabled = false; $("#staffFormTitle").textContent = "เพิ่มผู้ใช้"; });
-$("#staffForm").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const b = form(e.target);
-  b.active = b.active === "1";
-  try { await api("/api/staff", { method: "POST", body: b }); e.target.reset(); F(e.target, "id").value = ""; await loadStaff(); }
-  catch (err) { $("#staffErr").textContent = err.message; }
 });
 $("#deptForm").addEventListener("submit", async (e) => {
   e.preventDefault();

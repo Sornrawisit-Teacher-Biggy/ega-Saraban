@@ -2,7 +2,7 @@
 import { nowIso } from "./util.ts";
 
 export type Role = "staff" | "head" | "admin";
-export interface StaffUser { id: number; username: string; display_name: string; role: Role; daily_capacity_min: number }
+export interface StaffUser { id: number; username: string; display_name: string; role: Role; daily_capacity_min: number; is_owner?: number }
 
 export class HttpError extends Error {
   status: number;
@@ -28,8 +28,8 @@ export async function currentStaff(req: Request, db: D1Database): Promise<StaffU
   const m = /(?:^|;\s*)sid=([^;]+)/.exec(req.headers.get("cookie") ?? "");
   if (!m) return null;
   return db
-    .prepare(`SELECT u.id, u.username, u.display_name, u.role, u.daily_capacity_min FROM sessions s
-              JOIN staff_users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at > ? AND u.active=1`)
+    .prepare(`SELECT u.id, u.username, u.display_name, u.role, u.daily_capacity_min, u.is_owner FROM sessions s
+              JOIN staff_users u ON u.id=s.user_id WHERE s.token=? AND s.expires_at > ? AND u.active=1 AND u.deleted_at IS NULL`)
     .bind(m[1], nowIso())
     .first<StaffUser>();
 }

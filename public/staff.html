@@ -19,7 +19,6 @@
   <div id="app" class="hidden">
     <div class="row" style="align-items:center">
       <h1 style="margin:0">ทะเบียนคำขอรับบริการ</h1>
-      <div style="text-align:right" class="small">ผู้ใช้งาน: <b id="who"></b> <button id="logout" class="small">ออกจากระบบ</button></div>
     </div>
     <div class="grid kpi" style="margin:14px 0">
       <div class="card kpi"><div class="l">ภาระงานคงค้างและที่ดำเนินการวันนี้</div><div class="v" id="loadV">-</div>
@@ -72,7 +71,6 @@ async function init() {
     return showLogin();
   }
   $("#app").classList.remove("hidden");
-  $("#who").textContent = `${me.display_name} (${{ staff: "เจ้าหน้าที่", head: "หัวหน้ากลุ่ม", admin: "เจ้าหน้าที่ผู้ดูแลระบบ" }[me.role]})`;
   await load();
   const hid = Number(location.hash.slice(1));
   if (hid) { history.replaceState(null, "", location.pathname); openDetail(hid); }
@@ -192,7 +190,6 @@ $("#tabs").addEventListener("click", (e) => {
   $$("#tabs button").forEach((b) => b.classList.toggle("on", b === e.target));
   load();
 });
-$("#logout").addEventListener("click", async () => { await api("/api/logout", { method: "POST" }); location.reload(); });
 setInterval(() => { if (me && !$("#dlg").open) load(); }, 60000);
 init();
 </script>

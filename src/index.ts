@@ -18,6 +18,7 @@ import { CONTACT_CHANNELS, handleContacts, recordUsage } from "./contacts.ts";
 import { handleConnect, withConfig } from "./config.ts";
 import { RELEASES, RELEASED, VERSION } from "./version.ts";
 import { handleLibrary } from "./library.ts";
+import { ensureOwner, handleAuth } from "./auth.ts";
 import { googleEnabled, handleGoogle, syncToSheets, MAX_FILE_BYTES, MAX_FILES_PER_REQUEST } from "./google.ts";
 
 export interface Env {
@@ -26,7 +27,7 @@ export interface Env {
   ANTHROPIC_API_KEY?: string;
   CLAUDE_MODEL?: string;
   ANTHROPIC_BASE_URL?: string; // ไม่บังคับ เช่น Cloudflare AI Gateway
-  ADMIN_PASSWORD?: string; // secret: รหัสผ่านบัญชี "admin" (เจ้าหน้าที่สำนักงาน) สร้างอัตโนมัติครั้งแรก
+  ADMIN_PASSWORD?: string; // secret (ไม่บังคับ): รหัสผ่านตั้งต้นของบัญชีผู้ดูแลหลัก Admin424 ใช้เฉพาะตอนฐานข้อมูลยังไม่มีผู้ใช้
   SCHOOL_NAME?: string;
   GSYNC_URL?: string; // secret: URL ของ Google Apps Script Web App (apps-script/Code.gs)
   GSYNC_SECRET?: string; // secret: รหัสลับร่วมกับ Apps Script (Script properties: SHARED_SECRET)
@@ -53,32 +54,15 @@ async function todayLoad(db: D1Database, userCapacity: number) {
   return { minutes: row?.minutes ?? 0, count: row?.n ?? 0, capacity: userCapacity };
 }
 
-const LOGIN_WINDOW_MS = 15 * 60_000;
-const LOGIN_MAX_PER_USER = 8;
-const LOGIN_MAX_PER_IP = 30;
 const RELEVANCE = ["in_scope", "partial", "out_of_scope"];
 const PRIORITY = ["urgent", "high", "normal", "low"];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 const DEFAULT_ARCHIVE_URL = "https://drive.google.com/drive/folders/1yzHqxR3NK_3XuRhqibGGm5-kubrVAx8L";
 
-/** ถ้ายังไม่มีผู้ใช้และตั้ง ADMIN_PASSWORD ไว้ สร้างบัญชี admin + ฐานความรู้ตั้งต้นให้อัตโนมัติ */
-async function ensureBootstrap(db: D1Database, env: Env): Promise<boolean> {
-  const n = await db.prepare("SELECT COUNT(*) AS n FROM staff_users").first<{ n: number }>();
-  if ((n?.n ?? 0) > 0) return true;
-  if (!env.ADMIN_PASSWORD || env.ADMIN_PASSWORD.length < 6) return false;
-  const salt = randomToken(12);
-  try {
-    await db.batch([
-      db.prepare("INSERT INTO staff_users (username, display_name, role, pin_hash, salt) VALUES ('admin', 'เจ้าหน้าที่สำนักงาน', 'admin', ?, ?)")
-        .bind(await hashPin(env.ADMIN_PASSWORD, salt), salt),
-      ...DEFAULT_KB.map((d) => db.prepare("INSERT INTO kb_docs (title, category, content) VALUES (?,?,?)").bind(d.title, d.category, d.content)),
-    ]);
-  } catch (e) {
-    if (!String(e).includes("UNIQUE")) throw e; // คำขอพร้อมกันสร้างไปแล้ว
-  }
-  return true;
-}
+/** ฐานความรู้ตั้งต้น (เพิ่มพร้อมบัญชีผู้ดูแลหลักเมื่อติดตั้งครั้งแรก) */
+const seedKb = (db: D1Database) => DEFAULT_KB.map((d) => db.prepare("INSERT INTO kb_docs (title, category, content) VALUES (?,?,?)").bind(d.title, d.category, d.content));
+const ensureBootstrap = (db: D1Database, env: Env) => ensureOwner(db, env, seedKb);
 
 async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
   const db = raw.DB;
@@ -245,68 +229,10 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
     return json({ ok: true });
   }
 
-  // ---------- ตั้งค่าครั้งแรก / เข้าสู่ระบบ ----------
-  if (p === "/api/setup" && method === "POST") {
-    const n = await db.prepare("SELECT COUNT(*) AS n FROM staff_users").first<{ n: number }>();
-    if ((n?.n ?? 0) > 0) throw new HttpError(409, "ระบบได้รับการตั้งค่าเรียบร้อยแล้ว");
-    const b = await body(req);
-    const username = str(b.username, 40).toLowerCase();
-    const pin = str(b.pin, 64);
-    if (!/^[a-z0-9_.-]{3,40}$/.test(username) || pin.length < 6) throw new HttpError(400, "ชื่อผู้ใช้ต้องเป็นภาษาอังกฤษไม่น้อยกว่า 3 ตัวอักษร และรหัสผ่านไม่น้อยกว่า 6 ตัวอักษร");
-    const salt = randomToken(12);
-    // สร้างได้เฉพาะเมื่อยังไม่มีผู้ใช้เลย (ตรวจและเพิ่มในคำสั่งเดียว ป้องกันการกดพร้อมกันจากสองเครื่อง)
-    const ins = await db.prepare(`INSERT INTO staff_users (username, display_name, role, pin_hash, salt)
-        SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM staff_users)`)
-      .bind(username, str(b.display_name, 120) || username, "admin", await hashPin(pin, salt), salt).run();
-    if (!ins.meta.changes) throw new HttpError(409, "ระบบได้รับการตั้งค่าเรียบร้อยแล้ว");
-    await db.batch(DEFAULT_KB.map((d) => db.prepare("INSERT INTO kb_docs (title, category, content) VALUES (?,?,?)").bind(d.title, d.category, d.content)));
-    return json({ ok: true });
-  }
-
-  if (p === "/api/login" && method === "POST") {
-    await ensureBootstrap(db, env);
-    const b = await body(req);
-    const username = (str(b.username, 40) || "admin").toLowerCase();
-    // ป้องกันการเดารหัสผ่าน: ผิดเกินกำหนดภายใน 15 นาที ระงับชั่วคราว
-    // นับต่อ "บัญชี+เครื่อง" (ผู้อื่นจึงล็อกบัญชีผู้ดูแลจากเครื่องตนเองไม่ได้) และต่อเครื่องรวมทุกบัญชี
-    const ip = req.headers.get("cf-connecting-ip") ?? "local";
-    const userKey = `u:${username}|${ip}`;
-    const since = new Date(Date.now() - LOGIN_WINDOW_MS).toISOString();
-    const fails = await db.prepare(`SELECT
-        (SELECT COUNT(*) FROM login_failures WHERE key=? AND at > ?) AS by_user,
-        (SELECT COUNT(*) FROM login_failures WHERE key=? AND at > ?) AS by_ip`)
-      .bind(userKey, since, `ip:${ip}`, since).first<{ by_user: number; by_ip: number }>();
-    if ((fails?.by_user ?? 0) >= LOGIN_MAX_PER_USER || (fails?.by_ip ?? 0) >= LOGIN_MAX_PER_IP)
-      throw new HttpError(429, "กรอกรหัสผ่านผิดหลายครั้ง ระบบระงับการเข้าสู่ระบบชั่วคราว 15 นาที เพื่อความปลอดภัย");
-    const u = await db
-      .prepare("SELECT id, pin_hash, salt FROM staff_users WHERE username=? AND active=1")
-      .bind(username)
-      .first<{ id: number; pin_hash: string; salt: string }>();
-    if (!u || !timingSafeEqual(await hashPin(str(b.pin, 64), u.salt), u.pin_hash)) {
-      const now = nowIso();
-      await db.batch([
-        db.prepare("INSERT INTO login_failures (key, at) VALUES (?, ?)").bind(userKey, now),
-        db.prepare("INSERT INTO login_failures (key, at) VALUES (?, ?)").bind(`ip:${ip}`, now),
-        db.prepare("DELETE FROM login_failures WHERE at < ?").bind(new Date(Date.now() - 86400_000).toISOString()),
-      ]);
-      const left = LOGIN_MAX_PER_USER - (fails?.by_user ?? 0) - 1;
-      throw new HttpError(401, `ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง${left > 0 && left <= 3 ? ` (เหลืออีก ${left} ครั้งก่อนถูกระงับชั่วคราว)` : ""}`);
-    }
-    const token = randomToken();
-    const exp = new Date(Date.now() + 12 * 3600_000).toISOString();
-    await db.batch([
-      db.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(nowIso()),
-      db.prepare("INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)").bind(token, u.id, exp),
-      db.prepare("DELETE FROM login_failures WHERE key=?").bind(userKey),
-    ]);
-    const secure = url.protocol === "https:" ? "; Secure" : "";
-    return json({ ok: true }, 200, { "set-cookie": `sid=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200${secure}` });
-  }
-
-  if (p === "/api/logout" && method === "POST") {
-    const m2 = /(?:^|;\s*)sid=([^;]+)/.exec(req.headers.get("cookie") ?? "");
-    if (m2) await db.prepare("DELETE FROM sessions WHERE token=?").bind(m2[1]).run();
-    return json({ ok: true }, 200, { "set-cookie": "sid=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" });
+  // ---------- ตั้งค่าครั้งแรก / เข้าสู่ระบบ / บัญชีผู้ใช้ (มาตรฐาน PWK Admin Standard) ----------
+  if (p === "/api/setup" || p === "/api/login" || p === "/api/logout" || p.startsWith("/api/me/") || p.startsWith("/api/staff") || p === "/api/admin/provision") {
+    const r = await handleAuth(req, env, url, p, seedKb);
+    if (r) return r;
   }
 
   if (p === "/api/session" && method === "GET") {
@@ -486,47 +412,6 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
   if (m && method === "DELETE") {
     await requireStaff(req, db, ["head", "admin"]);
     await db.prepare("DELETE FROM kb_docs WHERE id=?").bind(Number(m[1])).run();
-    return json({ ok: true });
-  }
-
-  if (p === "/api/staff" && method === "GET") {
-    await requireStaff(req, db, ["head", "admin"]);
-    const { results } = await db.prepare("SELECT id, username, display_name, role, daily_capacity_min, active FROM staff_users ORDER BY id").all();
-    return json(results);
-  }
-  if (p === "/api/staff" && method === "POST") {
-    const me = await requireStaff(req, db, ["head", "admin"]);
-    const b = await body(req);
-    const role = str(b.role, 10) as Role;
-    if (!["staff", "head", "admin"].includes(role)) throw new HttpError(400, "บทบาทไม่ถูกต้อง");
-    if (role === "admin" && me.role !== "admin") throw new HttpError(403, "การเพิ่มผู้ดูแลระบบ ดำเนินการได้เฉพาะผู้ดูแลระบบเท่านั้น");
-    const id = int(b.id);
-    const pin = str(b.pin, 64);
-    if (id) {
-      const target = await db.prepare("SELECT role, active FROM staff_users WHERE id=?").bind(id).first<{ role: Role; active: number }>();
-      if (!target) throw new HttpError(404, "ไม่พบผู้ใช้ที่ระบุ");
-      if (target.role === "admin" && me.role !== "admin") throw new HttpError(403, "การแก้ไขบัญชีผู้ดูแลระบบ ดำเนินการได้เฉพาะผู้ดูแลระบบเท่านั้น");
-      if (target.role === "admin" && target.active && (role !== "admin" || b.active === false)) {
-        const admins = await db.prepare("SELECT COUNT(*) AS n FROM staff_users WHERE role='admin' AND active=1").first<{ n: number }>();
-        if ((admins?.n ?? 0) <= 1) throw new HttpError(400, "ต้องมีผู้ดูแลระบบที่ใช้งานได้อย่างน้อย 1 บัญชี");
-      }
-      await db.prepare("UPDATE staff_users SET display_name=?, role=?, daily_capacity_min=?, active=? WHERE id=?")
-        .bind(str(b.display_name, 120), role, int(b.daily_capacity_min) ?? 360, b.active === false ? 0 : 1, id).run();
-      if (pin) {
-        if (pin.length < 6) throw new HttpError(400, "รหัสผ่านต้องมีความยาวไม่น้อยกว่า 6 ตัวอักษร");
-        const salt = randomToken(12);
-        await db.batch([
-          db.prepare("UPDATE staff_users SET pin_hash=?, salt=? WHERE id=?").bind(await hashPin(pin, salt), salt, id),
-          db.prepare("DELETE FROM sessions WHERE user_id=?").bind(id),
-        ]);
-      }
-    } else {
-      const username = str(b.username, 40).toLowerCase();
-      if (!/^[a-z0-9_.-]{3,40}$/.test(username) || pin.length < 6) throw new HttpError(400, "ชื่อผู้ใช้ต้องเป็นภาษาอังกฤษไม่น้อยกว่า 3 ตัวอักษร และรหัสผ่านไม่น้อยกว่า 6 ตัวอักษร");
-      const salt = randomToken(12);
-      await db.prepare("INSERT INTO staff_users (username, display_name, role, pin_hash, salt, daily_capacity_min) VALUES (?,?,?,?,?,?)")
-        .bind(username, str(b.display_name, 120) || username, role, await hashPin(pin, salt), salt, int(b.daily_capacity_min) ?? 360).run();
-    }
     return json({ ok: true });
   }
 

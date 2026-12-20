@@ -178,6 +178,8 @@ export function header(active) {
     if (s.user || await loginDialog({ page: "staff", message: "สำหรับเจ้าหน้าที่ หัวหน้ากลุ่ม และผู้ดูแลระบบ" })) location.href = "/staff.html";
   });
 
+  if (active !== "request") mountUserBar(head.querySelector(".pwk-nav"));
+
   const clock = head.querySelector("#pwkClock");
   const tick = () => {
     const d = new Date(Date.now() + 7 * 3600e3);
@@ -185,6 +187,55 @@ export function header(active) {
   };
   tick();
   setInterval(tick, 20_000);
+}
+
+const ROLE_TH = { staff: "เจ้าหน้าที่", head: "หัวหน้ากลุ่ม", admin: "ผู้ดูแลระบบ" };
+export const PASSWORD_RULE = "8–64 ตัวอักษร มีทั้งตัวอักษรภาษาอังกฤษและตัวเลข ไม่มีช่องว่าง";
+export function passwordProblem(pw) {
+  if (pw.length < 8 || pw.length > 64) return "รหัสผ่านต้องมีความยาว 8–64 ตัวอักษร";
+  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return "รหัสผ่านต้องมีทั้งตัวอักษรภาษาอังกฤษและตัวเลข";
+  if (/\s/.test(pw)) return "รหัสผ่านต้องไม่มีช่องว่าง";
+  return "";
+}
+/** แถบผู้ใช้มาตรฐานของหน้าหลังบ้าน: ชื่อ/บทบาท · เปลี่ยนรหัสผ่าน · ออกจากระบบ */
+async function mountUserBar(nav) {
+  const s = await api("/api/session").catch(() => ({}));
+  if (!s.user || !nav) return;
+  const u = s.user;
+  const bar = document.createElement("div");
+  bar.className = "nav-user";
+  bar.innerHTML = `<span class="nu-who" title="${esc(u.username)}">${u.is_owner ? "👑" : "👤"} <b>${esc(u.display_name)}</b> <small>${u.is_owner ? "Admin424" : ROLE_TH[u.role] ?? ""}</small></span>
+    <button type="button" class="nu-btn" data-act="pw" title="เปลี่ยนรหัสผ่าน">🔑<span> เปลี่ยนรหัสผ่าน</span></button>
+    <button type="button" class="nu-btn" data-act="out" title="ออกจากระบบ">🚪<span> ออกจากระบบ</span></button>`;
+  nav.append(bar);
+  bar.addEventListener("click", async (e) => {
+    const act = e.target.closest("button")?.dataset.act;
+    if (act === "out") { await api("/api/logout", { method: "POST" }).catch(() => {}); location.reload(); }
+    if (act === "pw") changePasswordDialog({ username: u.is_owner ? "Admin424" : u.username });
+  });
+}
+export async function changePasswordDialog(u) {
+  const pwField = (id, label, ac) => `<label for="${id}">${label}</label><input id="${id}" type="password" autocomplete="${ac}" maxlength="64">`;
+  const ok = await modal({
+    title: "🔑 เปลี่ยนรหัสผ่านของฉัน",
+    html: `<p class="small muted" style="margin-top:0">บัญชี <b>${esc(u.username)}</b> · รหัสผ่านใหม่ ${PASSWORD_RULE}</p>
+      ${pwField("cpCur", "รหัสผ่านปัจจุบัน", "current-password")}${pwField("cpNew", "รหัสผ่านใหม่", "new-password")}${pwField("cpNew2", "ยืนยันรหัสผ่านใหม่", "new-password")}
+      <p class="small muted">เมื่อเปลี่ยนแล้ว เครื่องอื่นที่เข้าสู่ระบบด้วยบัญชีนี้จะถูกออกจากระบบ</p>`,
+    actions: [{ label: "ยกเลิก", value: null }, {
+      label: "บันทึกรหัสผ่านใหม่", cls: "primary",
+      validate: async (d) => {
+        const cur = d.querySelector("#cpCur").value, pw = d.querySelector("#cpNew").value;
+        if (!cur) return "กรุณากรอกรหัสผ่านปัจจุบัน";
+        const bad = passwordProblem(pw); if (bad) return bad;
+        if (pw !== d.querySelector("#cpNew2").value) return "ยืนยันรหัสผ่านใหม่ไม่ตรงกัน";
+        try { await api("/api/me/password", { method: "POST", body: { current: cur, password: pw } }); return ""; }
+        catch (ex) { return ex.message; }
+      },
+      value: true,
+    }],
+    onOpen: (d) => d.querySelector("#cpCur").focus(),
+  });
+  if (ok) toast("✅ เปลี่ยนรหัสผ่านแล้ว");
 }
 
 let tipEl;
@@ -379,15 +430,16 @@ export function loginDialog({ page = PAGE, message = "", closeTo = null } = {}) 
         <button type="button" class="lg-x" aria-label="ปิด">✕</button>
       </div>
       <form class="lg-body" novalidate>
-        <label for="lgUser"><span aria-hidden="true">👤</span> ชื่อผู้ใช้</label>
+        <label for="lgUser"><span aria-hidden="true">👤</span> ชื่อผู้ใช้ (Username)</label>
         <input id="lgUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="กรอกชื่อผู้ใช้" value="${esc(last)}">
-        <label for="lgPin"><span aria-hidden="true">🔒</span> รหัสผ่าน</label>
+        <label for="lgPin"><span aria-hidden="true">🔒</span> รหัสผ่าน (Password)</label>
         <div class="lg-pw"><input id="lgPin" name="pin" type="password" autocomplete="current-password" placeholder="กรอกรหัสผ่าน" required>
           <button type="button" class="lg-eye" aria-label="แสดงรหัสผ่าน" title="แสดง/ซ่อนรหัสผ่าน">👁️</button></div>
         <div class="lg-err" role="alert" aria-live="polite"></div>
         <button class="lg-go" type="submit"><span aria-hidden="true">➡️</span> เข้าสู่ระบบ</button>
         <a class="lg-link" href="/staff.html">🔐 เข้าสู่ระบบเจ้าหน้าที่</a>
         <p class="lg-hint">💡 หากลืมรหัสผ่าน กรุณาติดต่อผู้ดูแลระบบ (กลุ่มบริหารทั่วไป)</p>
+        <p class="lg-std">🛡️ PWK Admin Standard · เข้ารหัสการเชื่อมต่อ · ระงับชั่วคราวเมื่อกรอกผิดหลายครั้ง</p>
       </form>`;
     document.body.append(dlg);
     const form = dlg.querySelector("form"), err = dlg.querySelector(".lg-err"), go = dlg.querySelector(".lg-go");
@@ -410,11 +462,12 @@ export function loginDialog({ page = PAGE, message = "", closeTo = null } = {}) 
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       err.textContent = "";
+      if (!user.value.trim()) { err.textContent = "⚠️ กรุณากรอกชื่อผู้ใช้"; user.focus(); return; }
       if (!pin.value) { err.textContent = "⚠️ กรุณากรอกรหัสผ่าน"; pin.focus(); return; }
       go.disabled = true; go.innerHTML = `<span aria-hidden="true">⏳</span> กำลังตรวจสอบ…`;
       try {
-        const username = user.value.trim().toLowerCase() || "admin";
-        await api("/api/login", { method: "POST", body: { username, pin: pin.value } });
+        const username = user.value.trim();
+        await api("/api/login", { method: "POST", body: { username, password: pin.value } });
         localStorage.setItem("last_username", username);
         go.innerHTML = `<span aria-hidden="true">✅</span> เข้าสู่ระบบสำเร็จ`;
         setTimeout(() => finish(true), 250);
