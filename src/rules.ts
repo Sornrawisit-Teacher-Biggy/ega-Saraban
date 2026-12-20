@@ -1,5 +1,6 @@
 // ตัวคัดกรองแบบกฎ (ใช้เมื่อไม่มี API key หรือเรียก AI ไม่สำเร็จ) — ทำงานได้เสมอ ไม่ต้องพึ่งอินเทอร์เน็ต
 import { matchSop, type SlaLevel } from "./sop.ts";
+import { unitOf } from "./kb-structure.ts";
 
 export type Relevance = "in_scope" | "partial" | "out_of_scope";
 export type Priority = "urgent" | "high" | "normal" | "low";
@@ -98,6 +99,13 @@ export function screenByRules(i: ScreenInput): ScreenResult {
   const refs: string[] = [];
 
   const inHits = includesAny(text, IN_SCOPE_KW);
+  // จับคู่กับ "งาน" ตามคำสั่งโครงสร้างกลุ่มบริหารทั่วไป 2569
+  const unit = unitOf(text);
+  if (unit) {
+    owner = `กลุ่มบริหารทั่วไป › ${unit.unit}${unit.sub !== unit.unit ? ` › ${unit.sub}` : ""}`;
+    refs.push(`โครงสร้างกลุ่มบริหารทั่วไป 2569: ${unit.unit}`);
+    if (!inHits.length) inHits.push(unit.sub);
+  }
   if (inHits.length) {
     score += 10 * Math.min(inHits.length, 2);
     reasons.push(`เนื้อหาเกี่ยวข้องกับภารกิจกลุ่มบริหารทั่วไป ได้แก่ ${inHits.slice(0, 3).join(", ")}`);

@@ -407,3 +407,11 @@ dialog.login-dlg::backdrop { background: rgba(58, 42, 32, .45); backdrop-filter:
 /* ปุ่มเปิดหน้าต่างเข้าสู่ระบบในการ์ดแจ้งเตือน */
 .need-login { text-align: center; padding: 28px 18px; }
 .need-login .big { font-size: 42px; }
+
+/* ───── คำขอใช้อาคารสถานที่ ───── */
+.fac-box { margin-top: 12px; padding: 12px 14px; border: 1.5px solid #F6D5BF; border-radius: 14px; background: linear-gradient(180deg, #FFF8F2, #fff); }
+.fac-title { font-family: "Prompt", "Sarabun", system-ui, sans-serif; font-weight: 600; color: var(--orange-d); margin-bottom: 4px; }
+.fac-eq { display: flex; flex-wrap: wrap; gap: 6px; }
+.fac-chk { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 10px; border: 1px solid #E6D3C4; border-radius: 999px; background: #fff; font-size: 14px; font-weight: 500; cursor: pointer; }
+.fac-chk input { width: auto; margin: 0; accent-color: var(--orange-d); }
+.fac-chk:has(input:checked) { border-color: var(--orange); background: var(--peach-50); }

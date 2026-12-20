@@ -47,8 +47,9 @@
         <div><label>คำขอกระชั้นชิดต้องผ่านหัวหน้ากลุ่ม</label><select name="require_head_for_rush"><option value="1">ใช่</option><option value="0">ไม่</option></select></div>
         <div><label>รหัสหนังสือส่งของสถานศึกษา <span class="hint">(ระบบต่อท้ายด้วยเลขทะเบียนส่ง เช่น "ศธ 04xxx.xxx/")</span></label><input name="doc_prefix" maxlength="40"></div>
         <div style="flex:2 1 320px"><label>วันหยุดราชการ <span class="hint">(ใช้คำนวณ SLA วันทำการ รูปแบบ 2026-12-31 คั่นด้วยจุลภาค)</span></label><input name="holidays" maxlength="4000"></div>
-        <div style="flex:1 1 100%"><label>ผู้รับผิดชอบรายฝ่าย <span class="hint">(ให้ AI แนะนำ "งานนี้ควรเป็นของใคร" บรรทัดละ เลขฝ่าย=ชื่อ เช่น 3=นายสมชาย ใจดี)</span></label>
-          <textarea name="division_owners" maxlength="2000" style="min-height:110px" placeholder="1=ชื่อหัวหน้าฝ่ายอำนวยการ สารบรรณ และยุทธศาสตร์&#10;2=ชื่อหัวหน้าฝ่ายสารสนเทศ เทคโนโลยี โสตฯ และประชาสัมพันธ์&#10;3=ชื่อหัวหน้าฝ่ายอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ&#10;4=ชื่อหัวหน้าฝ่ายสวัสดิภาพ ความปลอดภัย และควบคุมภายใน&#10;5=ชื่อหัวหน้าฝ่ายเครือข่ายชุมชนและสนับสนุนกิจการนักเรียน"></textarea></div>
+        <div style="flex:1 1 100%"><label>ผู้รับผิดชอบรายฝ่าย/รายงาน <span class="hint">(ให้ระบบแนะนำ "งานนี้ควรเป็นของใคร" บรรทัดละ เลขฝ่าย=ชื่อ เช่น 3=นายสมชาย ใจดี หรือ ชื่องานตามโครงสร้าง 2569=ชื่อ เช่น งานไฟฟ้าและแสงสว่าง=นายสมชาย ใจดี — บรรทัดที่ยังไม่กรอกชื่อระบบจะข้ามให้)</span></label>
+          <div class="row" style="gap:6px;margin-bottom:6px"><button type="button" id="ownersTpl" class="small">📋 เพิ่มรายชื่องานตามโครงสร้าง 2569</button></div>
+          <textarea name="division_owners" maxlength="6000" style="min-height:110px" placeholder="1=ชื่อหัวหน้าฝ่ายอำนวยการ สารบรรณ และยุทธศาสตร์&#10;2=ชื่อหัวหน้าฝ่ายสารสนเทศ เทคโนโลยี โสตฯ และประชาสัมพันธ์&#10;3=ชื่อหัวหน้าฝ่ายอาคารสถานที่ สิ่งแวดล้อม และยานพาหนะ&#10;4=ชื่อหัวหน้าฝ่ายสวัสดิภาพ ความปลอดภัย และควบคุมภายใน&#10;5=ชื่อหัวหน้าฝ่ายเครือข่ายชุมชนและสนับสนุนกิจการนักเรียน"></textarea></div>
         <div style="flex:1 1 100%"><label>ลิงก์คลังเอกสาร (โฟลเดอร์ Google Drive)</label><input name="archive_folder_url" type="url" placeholder="https://drive.google.com/drive/folders/..."></div>
         <div style="flex:0 0 auto"><button class="primary">บันทึก</button></div>
       </form>
@@ -184,12 +185,12 @@
 <script type="module">
 import { $, $$, api, esc, header, confirmBox, alertBox, modal, copyText, fmtMin, fmtDT, toast, showLogin } from "/common.js";
 header("admin");
-let kb = [], staff = [], isAdmin = false;
+let kb = [], staff = [], isAdmin = false, meta = {};
 const form = (f) => Object.fromEntries(new FormData(f));
 const F = (f, name) => f.elements.namedItem(name);
 
 async function init() {
-  const meta = await api("/api/meta");
+  meta = await api("/api/meta");
   $("#schoolName").textContent = meta.school_name;
   $("#publicUrl").textContent = location.origin + "/";
   $("#deptList").textContent = meta.departments.map((d) => d.name).join(" · ");
@@ -376,6 +377,15 @@ $("#setupForm").addEventListener("submit", async (e) => {
   try { await api("/api/setup", { method: "POST", body: form(e.target) }); await alertBox("สร้างบัญชีแล้ว กรุณาเข้าสู่ระบบ"); location.href = "/staff.html"; }
   catch (err) { $("#setupErr").textContent = err.message; }
 });
+$("#ownersTpl").onclick = () => {
+  const ta = $("#settingsForm [name=division_owners]");
+  const have = new Set(ta.value.split("\n").map((l) => l.split("=")[0].trim()));
+  const add = (meta.org_2569 ?? []).flatMap((u) => u.subs).filter((n) => !have.has(n)).map((n) => `${n}=`);
+  if (!add.length) return toast("มีรายชื่องานครบแล้ว");
+  ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + add.join("\n");
+  ta.style.minHeight = "320px"; ta.focus();
+  toast("เพิ่มรายชื่องานแล้ว กรอกชื่อผู้รับผิดชอบหลังเครื่องหมาย = แล้วกดบันทึก");
+};
 $("#settingsForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   try {

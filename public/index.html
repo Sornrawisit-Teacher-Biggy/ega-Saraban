@@ -68,6 +68,18 @@
       <div class="suggest" id="titleSuggest"></div>
       <label>รายละเอียดและสิ่งที่ต้องการได้รับ</label>
       <textarea name="detail" maxlength="3000" placeholder="วัตถุประสงค์ ผู้รับ จำนวน รูปแบบที่ต้องการ"></textarea>
+      <div id="facBox" class="fac-box hidden">
+        <div class="fac-title">🏫 ข้อมูลการขอใช้อาคารสถานที่ <span class="hint">(ตามแบบคำขอใช้อาคารสถานที่ของโรงเรียน)</span></div>
+        <label for="facRoom">📍 สถานที่ที่ขอใช้ <span class="req">*</span></label>
+        <select id="facRoom"><option value="">— เลือกสถานที่ —</option></select>
+        <div class="row">
+          <div><label for="facPeople">👥 ผู้ร่วมใช้ (คน)</label><input id="facPeople" type="number" inputmode="numeric" min="1" max="5000"></div>
+          <div><label for="facHours">⏱️ ระยะเวลา (ชั่วโมง)</label><input id="facHours" type="number" inputmode="decimal" min="0.5" max="240" step="0.5"></div>
+        </div>
+        <label>🎤 อุปกรณ์เสริมที่ต้องการ</label>
+        <div class="fac-eq" id="facEq"></div>
+        <p class="small muted" style="margin:8px 0 0">💡 บุคคลหรือหน่วยงานภายนอก: มีค่าไฟและเครื่องปรับอากาศชั่วโมงละ 500 บาท และต้องแนบหนังสือจากหน่วยงานต้นสังกัดพร้อมสำเนาบัตรของผู้ยื่น</p>
+      </div>
       <label>ลิงก์ต้นฉบับ/เอกสารประกอบ <span class="hint">(Google Drive)</span></label>
       <input name="doc_link" type="url" inputmode="url" placeholder="https://">
       <div id="fileBox" class="hidden">
@@ -178,6 +190,21 @@ function setTask(k) {
   form.elements.task_type.value = k;
   $$("#taskTiles .tile").forEach((t) => t.classList.toggle("on", t.dataset.k === k));
   $("#titleSuggest").innerHTML = (SUGGEST[k] ?? []).map((s) => `<button type="button">${esc(s)}</button>`).join("");
+  $("#facBox").classList.toggle("hidden", k !== "facility");
+}
+
+// ───── คำขอใช้อาคารสถานที่: สรุปสถานที่/ผู้ร่วมใช้/อุปกรณ์ เป็นบรรทัดแรกของรายละเอียด ─────
+const FAC_MARK = "【ขอใช้สถานที่】";
+function applyFacility() {
+  const ta = form.elements.detail;
+  const rest = ta.value.split("\n").filter((l) => !l.startsWith(FAC_MARK)).join("\n").replace(/^\n+/, "");
+  if (val("task_type") !== "facility" || !$("#facRoom").value) { ta.value = rest; return; }
+  const eq = $$("#facEq input:checked").map((c) => c.value);
+  const parts = [`สถานที่: ${$("#facRoom").value}`];
+  if ($("#facPeople").value) parts.push(`ผู้ร่วมใช้ ${$("#facPeople").value} คน`);
+  if ($("#facHours").value) parts.push(`ระยะเวลา ${$("#facHours").value} ชั่วโมง`);
+  if (eq.length) parts.push(`อุปกรณ์เสริม: ${eq.join(", ")}`);
+  ta.value = `${FAC_MARK} ${parts.join(" · ")}` + (rest ? `\n${rest}` : "");
 }
 
 // ───── ร่างอัตโนมัติ ─────
@@ -214,6 +241,7 @@ function validate(step) {
   }
   if (step === 1 && !val("task_type")) return "กรุณาเลือกประเภทงาน";
   if (step === 2 && !val("title")) return "กรุณากรอกเรื่อง";
+  if (step === 2 && val("task_type") === "facility" && !$("#facRoom").value) return "กรุณาเลือกสถานที่ที่ขอใช้";
   if (step === 3) {
     if (!val("due_at")) return "กรุณาระบุวันเวลาที่ต้องการรับงาน";
     if (Date.parse(val("due_at") + ":00+07:00") < Date.now()) return "วันเวลาที่ต้องการรับงานต้องเป็นเวลาในอนาคต";
@@ -238,13 +266,15 @@ function renderReview() {
 }
 
 function routeHtml(route, suggested) {
+  const unit = route?.unit_sub ? `<div class="small">🏷️ งานตามคำสั่งโรงเรียน 2569: <b>${esc(route.unit)}${route.unit_sub !== route.unit ? ` › ${esc(route.unit_sub)}` : ""}</b>${route.unit_person ? ` · ${esc(route.unit_person)}` : ""}</div>` : "";
   if (route?.division) return `<div class="route-box">🧭 <b>ผู้รับผิดชอบตามคู่มือ:</b> ${esc(route.division_name)}${route.person ? ` · <b>${esc(route.person)}</b>` : ""}
-    <div class="small muted">มาตรฐานงาน: ${esc(route.sop_title)}${route.form ? ` · แบบฟอร์ม ${esc(route.form)}` : ""}</div></div>`;
+    <div class="small muted">มาตรฐานงาน: ${esc(route.sop_title)}${route.form ? ` · แบบฟอร์ม ${esc(route.form)}` : ""}</div>${unit}</div>`;
   return `<div class="route-box">🧭 <b>หน่วยงานที่ควรรับผิดชอบ:</b> ${esc(route?.division_name || suggested || "-")}</div>`;
 }
 
 async function next() {
   const step = W.steps[W.i];
+  if (step === 2) applyFacility();
   const err = validate(step);
   if (err) { $("#wizErr").textContent = err; track("form_error", `s${step}`); return; }
   const btn = $("#wizNext");
@@ -463,6 +493,8 @@ $("#taskTiles").innerHTML = meta.task_types.map((t) => `<button type="button" cl
 $("#speedChips").innerHTML = meta.speed_classes.map((s) => `<button type="button" class="chip ${SPEED_CLS[s.key] ?? ""}" data-k="${s.key}">${esc(s.label)}</button>`).join("");
 $("#dueChips").innerHTML = [["พรุ่งนี้ 15.30 น.", addWorkdays(1)], ["อีก 3 วันทำการ", addWorkdays(3)], ["อีก 1 สัปดาห์", addWorkdays(5)], ["กำหนดเอง", ""]]
   .map(([l, v]) => `<button type="button" class="chip" data-v="${v}">${l}</button>`).join("");
+$("#facRoom").innerHTML += (meta.rooms ?? []).map((r) => `<option>${esc(r)}</option>`).join("");
+$("#facEq").innerHTML = (meta.facility_equipment ?? []).map((e) => `<label class="fac-chk"><input type="checkbox" value="${esc(e)}"><span>${esc(e)}</span></label>`).join("");
 fillDepts();
 if (localStorage.getItem("requester_token")) { try { me = await api("/api/me"); } catch { localStorage.removeItem("requester_token"); me = null; } }
 showMe();

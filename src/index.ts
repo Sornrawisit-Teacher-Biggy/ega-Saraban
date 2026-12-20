@@ -9,6 +9,7 @@ import { bkkDate, bkkLocalToIso, bkkMidnight, hashPin, nowIso, randomToken, timi
 import { body, getSettings, HttpError, int, json, requireStaff, str, currentStaff, type Role, type StaffUser } from "./http.ts";
 import { handleLetters } from "./letters.ts";
 import { ensureManualKb } from "./kb-manual.ts";
+import { ensureStructureKb, FACILITY_EQUIPMENT, ORG_2569, ROOMS } from "./kb-structure.ts";
 import { CHANNELS, SECRECY } from "./saraban.ts";
 import { DIVISIONS, OTHER_CODES, SLA_LEVELS, SOPS } from "./sop.ts";
 import { activeKb, createRequest, logEvent, prepareRequest, REQUEST_SELECT, routeOf, screen } from "./requests.ts";
@@ -152,6 +153,9 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
       files_enabled: googleEnabled(env),
       max_file_mb: MAX_FILE_BYTES / 1024 / 1024,
       max_files: MAX_FILES_PER_REQUEST,
+      rooms: ROOMS,
+      facility_equipment: FACILITY_EQUIPMENT,
+      org_2569: ORG_2569.map((u) => ({ unit: u.unit, subs: u.subs.map((x) => x.name) })),
     });
   }
 
@@ -190,7 +194,7 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
     return json({
       relevance: ai.relevance, priority: ai.priority, reason: ai.reason, advice: ai.advice, suggested_owner: ai.suggested_owner,
       est_minutes: ai.est_minutes, sop_code: ai.sop_code, sla_level: ai.sla_level, source: ai.source,
-      is_rush: r.lead_hours < r.minLead, route: routeOf(ai.sop_code, r.settings.division_owners),
+      is_rush: r.lead_hours < r.minLead, route: routeOf(ai.sop_code, r.settings.division_owners, `${r.input.title}\n${r.input.detail}`),
     });
   }
 
@@ -331,7 +335,7 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
     if (!row) throw new HttpError(404, "ไม่พบคำขอที่ระบุ");
     const { results: events } = await db.prepare("SELECT * FROM request_events WHERE request_id=? ORDER BY id").bind(Number(m[1])).all();
     const settings = await getSettings(db);
-    return json({ ...row, events, route: routeOf(row.ai_sop_code as string, settings.division_owners) });
+    return json({ ...row, events, route: routeOf(row.ai_sop_code as string, settings.division_owners, `${row.title}\n${row.detail ?? ""}`) });
   }
 
   m = /^\/api\/requests\/(\d+)\/action$/.exec(p);
@@ -545,10 +549,12 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
       if (days.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d))) throw new HttpError(400, "วันหยุดต้องอยู่ในรูปแบบ ปปปป-ดด-วว (ค.ศ.) คั่นด้วยจุลภาค");
       stmts.push(upsert("holidays", days.join(",")));
     }
-    // ผู้รับผิดชอบแต่ละฝ่าย (ให้ระบบแนะนำ "ควรเป็นใคร") บรรทัดละ เลขฝ่าย=ชื่อ
+    // ผู้รับผิดชอบ (ให้ระบบแนะนำ "ควรเป็นใคร") บรรทัดละ เลขฝ่าย=ชื่อ หรือ ชื่องานตามโครงสร้าง 2569=ชื่อ (บรรทัดที่ยังไม่กรอกชื่อจะถูกข้าม)
     if (typeof b.division_owners === "string") {
-      const lines = str(b.division_owners, 2000).split(/\n/).map((l) => l.trim()).filter(Boolean);
-      if (lines.some((l) => !/^[1-5]\s*=\s*\S/.test(l))) throw new HttpError(400, "ผู้รับผิดชอบรายฝ่ายต้องอยู่ในรูปแบบ เลขฝ่าย=ชื่อ เช่น 1=นางสาว ก");
+      const names = new Set(ORG_2569.flatMap((u) => [u.unit, ...u.subs.map((x) => x.name)]));
+      const lines = str(b.division_owners, 6000).split(/\n/).map((l) => l.trim()).filter((l) => l && !/=\s*$/.test(l));
+      const bad = lines.find((l) => { const k = l.split("=")[0].trim(); return !l.includes("=") || !(/^[1-5]$/.test(k) || names.has(k)); });
+      if (bad) throw new HttpError(400, `รูปแบบไม่ถูกต้อง: "${bad.slice(0, 60)}" — ใช้ เลขฝ่าย=ชื่อ (1–5) หรือ ชื่องานตามโครงสร้าง 2569=ชื่อ`);
       stmts.push(upsert("division_owners", lines.join("\n")));
     }
     // ลิงก์ Google Sheets / Drive / Bigdata (ใช้แสดงผลและอ้างอิง ปลายทางจริงกำหนดใน Apps Script)
@@ -589,7 +595,7 @@ export default {
     }
     try {
       await ensureSchema(env.DB);
-      manualKb ??= ensureManualKb(env.DB).catch((e) => { manualKb = null; throw e; });
+      manualKb ??= Promise.all([ensureManualKb(env.DB), ensureStructureKb(env.DB)]).then(() => {}).catch((e) => { manualKb = null; throw e; });
       await manualKb;
       return await handleApi(req, env, url);
     } catch (e) {

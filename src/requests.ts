@@ -3,6 +3,7 @@ import { screenRequest, type KbDoc } from "./ai.ts";
 import { getSettings, HttpError, int, str } from "./http.ts";
 import { SPEED_CLASSES, TASK_TYPES, type ScreenInput, type ScreenResult, type SpeedClass } from "./rules.ts";
 import { DIVISIONS, OTHER_CODES, SOPS } from "./sop.ts";
+import { unitOf } from "./kb-structure.ts";
 import { bkkDate, bkkLocalToIso, nowIso } from "./util.ts";
 
 export interface AiEnv { ANTHROPIC_API_KEY?: string; CLAUDE_MODEL?: string; ANTHROPIC_BASE_URL?: string }
@@ -38,15 +39,22 @@ export function checkUrgentRef(speed: SpeedClass, refDocNo: string): string | nu
   return null;
 }
 
-/** ผู้รับผิดชอบตามโครงสร้างคู่มือ: SOP → ฝ่าย → ผู้รับผิดชอบที่ตั้งไว้ในหน้าตั้งค่า (บรรทัดละ "เลขฝ่าย=ชื่อ") */
-export function routeOf(sopCode: string | null | undefined, divisionOwners = "") {
+/**
+ * ผู้รับผิดชอบ 2 ชั้น: (1) ตามคู่มือ SOP → ฝ่าย (2) ตาม "งาน" ในคำสั่งโครงสร้างปี 2569 จากเนื้อหาคำขอ
+ * ผู้รับผิดชอบกำหนดที่หน้าตั้งค่า บรรทัดละ "เลขฝ่าย=ชื่อ" หรือ "ชื่องาน=ชื่อ" (เช่น งานไฟฟ้าและแสงสว่าง=ครู ก.)
+ */
+export function routeOf(sopCode: string | null | undefined, divisionOwners = "", text = "") {
+  const owners: Record<string, string> = Object.fromEntries(divisionOwners.split(/\n/)
+    .map((l) => { const i = l.indexOf("="); return i > 0 ? [l.slice(0, i).trim(), l.slice(i + 1).trim()] : []; })
+    .filter((x) => x.length === 2 && x[0] && x[1]));
+  const u = sopCode && !SOPS.some((s) => s.code === sopCode) ? null : unitOf(text);
+  const unit = u ? { unit: u.unit, unit_sub: u.sub, unit_person: owners[u.sub] ?? owners[u.unit] ?? "" } : { unit: "", unit_sub: "", unit_person: "" };
   const sop = SOPS.find((s) => s.code === sopCode);
   if (!sop) {
     const other = sopCode ? OTHER_CODES[sopCode] : undefined;
-    return { division: null as number | null, division_name: other ?? "", person: "", sop_title: "", form: "" };
+    return { division: null as number | null, division_name: other ?? "", person: unit.unit_person, sop_title: "", form: "", ...unit };
   }
-  const owners = Object.fromEntries(divisionOwners.split(/\n/).map((l) => l.split("=").map((x) => x.trim())).filter((x) => x.length === 2 && x[1]));
-  return { division: sop.division, division_name: `ฝ่ายที่ ${sop.division} ${DIVISIONS[sop.division]}`, person: owners[String(sop.division)] ?? "", sop_title: sop.title, form: sop.form ?? "" };
+  return { division: sop.division, division_name: `ฝ่ายที่ ${sop.division} ${DIVISIONS[sop.division]}`, person: owners[String(sop.division)] || unit.unit_person, sop_title: sop.title, form: sop.form ?? "", ...unit };
 }
 
 /** ตรวจและเตรียมข้อมูลคำขอ (ใช้ร่วมกับการวิเคราะห์ล่วงหน้าโดยไม่บันทึก) */
@@ -129,5 +137,5 @@ export async function createRequest(
   const how = channel === "web" ? "" : `รับคำสั่งทาง${channel === "verbal" ? "วาจา" : channel === "phone" ? "โทรศัพท์" : channel === "line" ? " LINE" : "การมาติดต่อด้วยตนเอง"} บันทึกแทนโดยเจ้าหน้าที่ · `;
   await logEvent(db, id, opts.actor ?? who.full_name, "submitted", how + (ai.error ? `คัดกรองด้วยกฎสำรอง (${ai.error})` : `คัดกรองโดย ${ai.source}`));
   const row = await db.prepare(`${REQUEST_SELECT} WHERE rq.id=?`).bind(id).first<Record<string, any>>();
-  return { ...row!, route: routeOf(row!.ai_sop_code, r.settings.division_owners) };
+  return { ...row!, route: routeOf(row!.ai_sop_code, r.settings.division_owners, `${row!.title}\n${row!.detail ?? ""}`) };
 }

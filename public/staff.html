@@ -136,6 +136,7 @@ async function openDetail(id) {
       ${r.ai_sla_level ? `<div class="small muted"><b>มาตรฐาน SLA:</b> ${esc(meta.sla_levels?.[r.ai_sla_level]?.target ?? "")} (นับเวลาตั้งแต่รับเรื่องและออกเลข)</div>` : ""}
       <div><b>เหตุผล:</b> ${esc(r.ai_reason)}</div>
       ${r.route?.division ? `<div class="route-box">🧭 <b>ผู้รับผิดชอบตามคู่มือ:</b> ${esc(r.route.division_name)}${r.route.person ? ` · <b>${esc(r.route.person)}</b>` : ""}${r.route.form ? ` <span class="small muted">· แบบฟอร์ม ${esc(r.route.form)}</span>` : ""}</div>` : ""}
+      ${r.route?.unit_sub ? `<div class="route-box">🏷️ <b>งานตามคำสั่งโรงเรียน 2569:</b> ${esc(r.route.unit)}${r.route.unit_sub !== r.route.unit ? ` › ${esc(r.route.unit_sub)}` : ""}${r.route.unit_person ? ` · <b>${esc(r.route.unit_person)}</b>` : ""}</div>` : ""}
       <div><b>หน่วยงานที่ควรรับผิดชอบ:</b> ${esc(r.ai_suggested_owner)}</div>
       <div><b>ข้อเสนอแนะ:</b> ${esc(r.ai_advice)}</div>
       ${refs.length ? `<div class="small"><b>เอกสารอ้างอิง:</b> ${refs.map(esc).join(" · ")}</div>` : ""}

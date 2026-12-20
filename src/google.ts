@@ -112,7 +112,7 @@ export const REQUEST_COLUMNS = [
 ];
 
 export function requestRow(r: Record<string, any>, files: string, divisionOwners: string) {
-  const route = routeOf(r.ai_sop_code, divisionOwners);
+  const route = routeOf(r.ai_sop_code, divisionOwners, `${r.title ?? ""}\n${r.detail ?? ""}`);
   const onTime = r.completed_at ? (r.completed_at <= r.due_at ? "ทัน" : "ล่าช้า") : "";
   return [
     r.code, bkk(r.ordered_at), r.requester_name, r.requester_position, r.requester_department, r.for_department,
