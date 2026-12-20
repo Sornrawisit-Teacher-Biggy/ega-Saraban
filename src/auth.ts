@@ -17,11 +17,6 @@ const LOGIN_MAX_PER_USER = 8;
 const LOGIN_MAX_PER_IP = 30;
 const SESSION_HOURS = 12;
 
-// ตั้งรหัสผ่านบัญชีผู้ดูแลหลักครั้งเดียว ผ่าน HTTPS (ไม่เก็บรหัสผ่านในซอร์สโค้ด): เก็บเฉพาะ SHA-256 ของรหัสใช้ครั้งเดียวแบบสุ่ม
-// ใช้แล้วหรือพ้นกำหนดจะใช้ไม่ได้อีก
-const PROVISION_TOKEN_SHA256 = "55186e677387b7234b2d8b5125a7379d6031f888dcc7271140ac88d61e6397fb";
-const PROVISION_UNTIL = "2026-12-27T00:00:00Z";
-
 export function passwordProblem(pw: string): string {
   if (pw.length < 8 || pw.length > 64) return "รหัสผ่านต้องมีความยาว 8–64 ตัวอักษร";
   if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return "รหัสผ่านต้องมีทั้งตัวอักษรภาษาอังกฤษและตัวเลข";
@@ -35,10 +30,6 @@ function checkUsername(u: string) {
 function checkPassword(pw: string) {
   const e = passwordProblem(pw);
   if (e) throw new HttpError(400, e);
-}
-async function sha256Hex(s: string) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
-  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 async function newHash(pw: string) {
   const salt = randomToken(12);
@@ -221,39 +212,6 @@ export async function handleAuth(req: Request, env: AuthEnv, url: URL, p: string
     return json({ ok: true });
   }
 
-  // ---------- ตั้งบัญชีผู้ดูแลหลักครั้งเดียว (ย้ายจากระบบเดิม) ----------
-  if (p === "/api/admin/provision" && method === "POST") {
-    const b = await body(req);
-    const used = await db.prepare("SELECT value FROM settings WHERE key='owner_provisioned_at'").first<{ value: string }>();
-    if (used || Date.now() > Date.parse(PROVISION_UNTIL) || !timingSafeEqual(await sha256Hex(str(b.token, 100)), PROVISION_TOKEN_SHA256))
-      throw new HttpError(403, "ไม่อนุญาต");
-    const pw = str(b.password, 64);
-    checkPassword(pw);
-    const { salt, hash } = await newHash(pw);
-    const now = nowIso();
-    const owner = await db.prepare("SELECT id FROM staff_users WHERE is_owner=1").first<{ id: number }>();
-    const clash = await db.prepare("SELECT id FROM staff_users WHERE username=?").bind(OWNER_USERNAME).first<{ id: number }>();
-    const stmts: D1PreparedStatement[] = [];
-    let id = owner?.id ?? clash?.id ?? null;
-    if (clash && owner && clash.id !== owner.id) {
-      // มีบัญชีชื่อ admin424 อยู่แล้วแต่ไม่ใช่ผู้ดูแลหลัก: ย้ายสถานะผู้ดูแลหลักไปที่บัญชีนั้น
-      stmts.push(db.prepare("UPDATE staff_users SET is_owner=0 WHERE id=?").bind(owner.id));
-      id = clash.id;
-    }
-    if (id) {
-      stmts.push(
-        db.prepare("UPDATE staff_users SET username=?, display_name='ผู้ดูแลระบบ', role='admin', active=1, deleted_at=NULL, is_owner=1, pin_hash=?, salt=?, password_changed_at=? WHERE id=?")
-          .bind(OWNER_USERNAME, hash, salt, now, id),
-        db.prepare("DELETE FROM sessions WHERE user_id=?").bind(id),
-      );
-    } else {
-      stmts.push(db.prepare("INSERT INTO staff_users (username, display_name, role, pin_hash, salt, is_owner, password_changed_at) VALUES (?, 'ผู้ดูแลระบบ', 'admin', ?, ?, 1, ?)")
-        .bind(OWNER_USERNAME, hash, salt, now));
-    }
-    stmts.push(db.prepare("INSERT INTO settings (key, value) VALUES ('owner_provisioned_at', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(now));
-    await db.batch(stmts);
-    return json({ ok: true, username: OWNER_LABEL });
-  }
   return null;
 }
 

@@ -19,5 +19,6 @@ test("ชื่อผู้ใช้ไม่แยกตัวพิมพ์ �
 
 test("ไม่มีรหัสผ่านจริงในซอร์สโค้ด (เก็บเฉพาะค่าแฮชในฐานข้อมูล)", () => {
   const src = readFileSync(new URL("../src/auth.ts", import.meta.url), "utf8");
-  assert.match(src, /PROVISION_TOKEN_SHA256 = "[0-9a-f]{64}"/);
+  assert.doesNotMatch(src, /provision/i);
+  assert.match(src, /hashPin\(/);
 });

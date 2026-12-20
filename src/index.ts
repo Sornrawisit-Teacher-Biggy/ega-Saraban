@@ -230,7 +230,7 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
   }
 
   // ---------- ตั้งค่าครั้งแรก / เข้าสู่ระบบ / บัญชีผู้ใช้ (มาตรฐาน PWK Admin Standard) ----------
-  if (p === "/api/setup" || p === "/api/login" || p === "/api/logout" || p.startsWith("/api/me/") || p.startsWith("/api/staff") || p === "/api/admin/provision") {
+  if (p === "/api/setup" || p === "/api/login" || p === "/api/logout" || p.startsWith("/api/me/") || p.startsWith("/api/staff")) {
     const r = await handleAuth(req, env, url, p, seedKb);
     if (r) return r;
   }
