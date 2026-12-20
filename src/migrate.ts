@@ -9,6 +9,7 @@ import m0005 from "../migrations/0005_contacts_interop_usage.sql";
 import m0006 from "../migrations/0006_google_files.sql";
 import m0007 from "../migrations/0007_app_secrets.sql";
 import m0008 from "../migrations/0008_perf_security.sql";
+import m0009 from "../migrations/0009_ref_library.sql";
 
 const MIGRATIONS: [string, string][] = [
   ["0001_init.sql", m0001],
@@ -19,6 +20,7 @@ const MIGRATIONS: [string, string][] = [
   ["0006_google_files.sql", m0006],
   ["0007_app_secrets.sql", m0007],
   ["0008_perf_security.sql", m0008],
+  ["0009_ref_library.sql", m0009],
 ];
 
 let done: Promise<void> | null = null;

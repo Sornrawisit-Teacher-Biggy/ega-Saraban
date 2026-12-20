@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>คลังแบบฟอร์มอ้างอิง — General e-Saraban ระบบสารบรรณอิเล็กทรอนิกส์กลุ่มงานบริหารทั่วไป</title>
+<meta name="theme-color" content="#F26522">
+<link rel="icon" href="/assets/logo-school.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&family=Sarabun:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/pwk-banner.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main>
+  <div class="hidden" id="needLogin"></div>
+  <div id="app" class="hidden">
+    <h1>📚 คลังแบบฟอร์มอ้างอิง</h1>
+    <p class="muted">ค้นหาและเปิดดูตัวอย่างแบบฟอร์ม/เอกสารจากโฟลเดอร์ในคอมพิวเตอร์ของสำนักงานและ Google Drive
+      ไฟล์เหล่านี้เป็น <b>ข้อมูลอ้างอิง</b> ไม่ใช่ต้นฉบับที่ระบบใช้งาน — ผู้ดูแลระบบพิจารณาและกด <b>⭐ เลือกใช้</b> เอง แล้วดาวน์โหลดไปปรับใช้</p>
+
+    <div class="card">
+      <form id="searchForm" class="row">
+        <div style="flex:3 1 280px"><label for="q">ค้นหาจากชื่อไฟล์และชื่อโฟลเดอร์</label>
+          <input id="q" type="search" placeholder="เช่น ขอใช้อาคาร, ใบสำคัญรับเงิน, หนังสือนำส่ง" autocomplete="off"></div>
+        <div style="flex:1 1 180px"><label for="source">แหล่งข้อมูล</label><select id="source"><option value="">ทุกแหล่ง</option></select></div>
+        <div style="flex:0 0 auto" class="actions"><button class="primary">🔎 ค้นหา</button></div>
+      </form>
+      <div class="chips" id="types"></div>
+    </div>
+
+    <div class="card lib-sources">
+      <div class="lib-src-head">
+        <h2 style="margin:0">🗄️ แหล่งข้อมูล</h2>
+        <div class="actions" style="margin:0" id="srcAdd"></div>
+      </div>
+      <div id="sources" class="lib-src-list"></div>
+      <p class="small muted" id="fsaNote"></p>
+    </div>
+
+    <div class="card">
+      <div class="lib-bar"><div id="crumbs" class="lib-crumbs"></div><div class="small muted" id="count"></div></div>
+      <div id="list" class="lib-list"></div>
+      <div class="actions" style="justify-content:center"><button id="more" class="hidden">โหลดเพิ่ม</button></div>
+    </div>
+  </div>
+</main>
+<script type="module">
+import { $, $$, api, esc, header, showLogin, modal, alertBox, confirmBox, toast, fmtDT, fmtSize } from "/common.js";
+header("library");
+const meta = await api("/api/meta");
+$("#schoolName") && ($("#schoolName").textContent = meta.school_name);
+const session = await api("/api/session");
+if (!session.user) showLogin();
+else $("#app").classList.remove("hidden");
+const isAdmin = session.user?.role === "admin";
+const FSA = "showDirectoryPicker" in window;
+const DEFAULT_EXCLUDE = "สำเนาบัตร, บัตรประชาชน";
+const SKIP_NAME = /^(\.|~\$|\$)|\.(tmp|lnk|crdownload|part)$|^(desktop\.ini|thumbs\.db)$/i;
+
+// ---------- เก็บสิทธิ์เข้าถึงโฟลเดอร์ไว้ในเครื่องนี้ (IndexedDB) ----------
+const idb = () => new Promise((ok, no) => {
+  const r = indexedDB.open("esaraban-library", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("handles");
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+async function idbDo(mode, fn) {
+  const db = await idb();
+  return new Promise((ok, no) => {
+    const tx = db.transaction("handles", mode); const req = fn(tx.objectStore("handles"));
+    tx.oncomplete = () => ok(req?.result); tx.onerror = () => no(tx.error);
+  });
+}
+const getHandle = (id) => idbDo("readonly", (s) => s.get(String(id))).catch(() => null);
+const putHandle = (id, h) => idbDo("readwrite", (s) => s.put(h, String(id)));
+const delHandle = (id) => idbDo("readwrite", (s) => s.delete(String(id))).catch(() => {});
+const handles = new Map();
+async function readable(h, ask) {
+  if (!h) return false;
+  if ((await h.queryPermission({ mode: "read" })) === "granted") return true;
+  return ask ? (await h.requestPermission({ mode: "read" })) === "granted" : false;
+}
+
+// ---------- ข้อมูลหน้า ----------
+let sources = [], TYPES = {}, CHUNK = 500, MAX = 20000;
+const st = { q: "", source: "", type: "", status: "", dir: "", offset: 0 };
+const TYPE_ICON = (ext) => Object.values(TYPES).find((t) => t.ext.includes(ext))?.icon ?? "📄";
+
+async function loadSources() {
+  const r = await api("/api/library/sources");
+  sources = r.sources; TYPES = r.types; CHUNK = r.chunk; MAX = r.max_files;
+  for (const s of sources) if (s.kind === "local" && !handles.has(s.id)) { const h = await getHandle(s.id); if (h) handles.set(s.id, h); }
+  const sel = $("#source"), cur = sel.value;
+  sel.innerHTML = `<option value="">ทุกแหล่ง</option>` + sources.map((s) => `<option value="${s.id}">${s.kind === "local" ? "💻" : "☁️"} ${esc(s.label)}</option>`).join("");
+  sel.value = sources.some((s) => String(s.id) === cur) ? cur : "";
+  renderTypes(); renderSources();
+}
+function renderTypes() {
+  const chips = [["", "ทั้งหมด"], ...Object.entries(TYPES).map(([k, t]) => [k, `${t.icon} ${t.label}`]), ["other", "📄 อื่น ๆ"]];
+  const selected = sources.reduce((n, s) => n + s.selected_count, 0);
+  $("#types").innerHTML = chips.map(([k, l]) => `<button type="button" class="chip ${st.type === k && !st.status ? "on" : ""}" data-type="${k}">${l}</button>`).join("") +
+    `<button type="button" class="chip ${st.status ? "on" : ""}" data-status="selected">⭐ เลือกใช้แล้ว (${selected})</button>`;
+}
+function renderSources() {
+  $("#srcAdd").innerHTML = isAdmin ? `<button id="addLocal">📁 เชื่อมโฟลเดอร์ในคอมพิวเตอร์</button><button id="addDrive">☁️ เพิ่มโฟลเดอร์ Google Drive</button>` : "";
+  $("#fsaNote").innerHTML = FSA
+    ? "💡 ระบบเก็บเฉพาะ <b>รายชื่อไฟล์</b> (ชื่อ ที่อยู่ ขนาด วันที่) ไว้ค้นหา ตัวไฟล์ยังอยู่ในคอมพิวเตอร์เครื่องเดิม — เครื่องที่กด “เชื่อมเครื่องนี้” จะเปิดดูตัวอย่าง/ดาวน์โหลดไฟล์ได้ทันที ถ้าโฟลเดอร์อยู่ในไดรฟ์แชร์ของสำนักงาน ทุกเครื่องที่เข้าไดรฟ์นั้นได้ก็เชื่อมได้"
+    : "⚠️ เบราว์เซอร์นี้เชื่อมโฟลเดอร์ในคอมพิวเตอร์ไม่ได้ (ใช้ได้กับ Google Chrome หรือ Microsoft Edge บนคอมพิวเตอร์) — ยังค้นหาและเปิดไฟล์จาก Google Drive ได้ตามปกติ";
+  if (!sources.length) {
+    $("#sources").innerHTML = `<p class="muted" style="margin:6px 0">ยังไม่มีแหล่งข้อมูล${isAdmin ? " — กดปุ่มด้านบนเพื่อเชื่อมโฟลเดอร์แบบฟอร์ม" : " — ให้ผู้ดูแลระบบเชื่อมโฟลเดอร์แบบฟอร์ม"}</p>`;
+    return;
+  }
+  $("#sources").innerHTML = sources.map((s) => {
+    const linked = s.kind === "local" && handles.has(s.id);
+    const where = s.kind === "local"
+      ? `💻 โฟลเดอร์ <b>${esc(s.location || "")}</b>${s.device ? ` · เครื่อง ${esc(s.device)}` : ""}`
+      : `☁️ <a href="${esc(s.location)}" target="_blank" rel="noopener">Google Drive ↗</a>`;
+    const btns = [
+      s.kind === "local" && FSA ? `<button data-act="link" data-id="${s.id}">${linked ? "🔁 เชื่อมใหม่" : "🔗 เชื่อมเครื่องนี้"}</button>` : "",
+      isAdmin ? `<button data-act="sync" data-id="${s.id}">🔄 ซิงก์รายชื่อไฟล์</button>` : "",
+      isAdmin ? `<button data-act="edit" data-id="${s.id}" title="แก้ไข">✏️</button><button data-act="del" data-id="${s.id}" title="ลบ">🗑️</button>` : "",
+    ].join("");
+    return `<div class="lib-src">
+      <div><b>${esc(s.label)}</b> ${linked ? `<span class="tag ok">✓ เครื่องนี้เปิดไฟล์ได้</span>` : s.kind === "local" ? `<span class="tag">เครื่องนี้ยังไม่ได้เชื่อม</span>` : ""}
+        <div class="small muted">${where} · ${Number(s.file_count).toLocaleString()} ไฟล์ · ⭐ ${s.selected_count}
+          · ${s.synced_at ? `ซิงก์ล่าสุด ${fmtDT(s.synced_at)}${s.synced_by_name ? ` โดย ${esc(s.synced_by_name)}` : ""}` : "ยังไม่ได้ซิงก์"}</div></div>
+      <div class="actions" style="margin:0">${btns}</div></div>`;
+  }).join("");
+}
+
+// ---------- ค้นหา / เรียกดู ----------
+async function load(append = false) {
+  if (!append) { st.offset = 0; st.q = $("#q").value.trim(); }
+  const qs = new URLSearchParams({ limit: 60, offset: st.offset });
+  for (const k of ["q", "source", "type", "status", "dir"]) if (st[k]) qs.set(k, st[k]);
+  const r = await api(`/api/library/files?${qs}`);
+  const browsing = st.source && !st.q && !st.type && !st.status;
+  const src = sources.find((s) => String(s.id) === st.source);
+  $("#crumbs").innerHTML = browsing
+    ? [`<a href="#" data-dir="">📁 ${esc(src?.label ?? "")}</a>`, ...st.dir.split("/").filter(Boolean).map((seg, i, a) =>
+        `<a href="#" data-dir="${esc(a.slice(0, i + 1).join("/"))}">${esc(seg)}</a>`)].join(" › ")
+    : st.q ? `ผลการค้นหา “${esc(st.q)}”` : st.status ? "⭐ แบบฟอร์มที่เลือกใช้แล้ว" : "ไฟล์ทั้งหมด";
+  $("#count").textContent = `${r.total.toLocaleString()} ไฟล์`;
+  const folders = !append && browsing ? r.folders.map((f) =>
+    `<div class="lib-item lib-folder" data-dir="${esc(st.dir ? `${st.dir}/${f.name}` : f.name)}"><span class="lib-ico">📁</span>
+      <div class="lib-main"><b>${esc(f.name)}</b><div class="small muted">${f.count.toLocaleString()} ไฟล์</div></div></div>`).join("") : "";
+  const rows = r.items.map(itemHtml).join("");
+  if (append) $("#list").insertAdjacentHTML("beforeend", rows);
+  else $("#list").innerHTML = folders + rows || `<p class="muted">${sources.length ? "ไม่พบไฟล์ที่ตรงกับเงื่อนไข" : "ยังไม่มีแหล่งข้อมูล"}</p>`;
+  for (const it of r.items) itemsById.set(it.id, it);
+  st.offset += r.items.length;
+  $("#more").classList.toggle("hidden", st.offset >= r.total);
+}
+const itemsById = new Map();
+function itemHtml(f) {
+  const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/")) : "";
+  return `<div class="lib-item ${f.status === "selected" ? "sel" : ""}" data-id="${f.id}">
+    <span class="lib-ico">${TYPE_ICON(f.ext)}</span>
+    <div class="lib-main">
+      <b class="lib-name">${esc(f.name)}</b> ${f.status === "selected" ? `<span class="tag ok">⭐ เลือกใช้</span>` : ""}
+      <div class="small muted">${f.kind === "local" ? "💻" : "☁️"} ${esc(f.source_label)}${dir ? ` › ${esc(dir.replaceAll("/", " › "))}` : ""}
+        ${f.size != null ? ` · ${fmtSize(f.size)}` : ""}${f.modified_at ? ` · แก้ไข ${fmtDT(f.modified_at, false)}` : ""}</div>
+      ${f.note ? `<div class="small lib-note">📝 ${esc(f.note)}</div>` : ""}
+    </div>
+    <div class="lib-acts">
+      <button data-act="view" title="ดูตัวอย่าง">👁️ ดูตัวอย่าง</button>
+      <button data-act="dl" title="ดาวน์โหลด">⬇️</button>
+      ${isAdmin ? `<button data-act="pick" title="เลือกใช้ / หมายเหตุ">${f.status === "selected" ? "⭐" : "☆"}</button>` : ""}
+    </div></div>`;
+}
+
+$("#searchForm").addEventListener("submit", (e) => { e.preventDefault(); st.dir = ""; load(); });
+$("#source").addEventListener("change", () => { st.source = $("#source").value; st.dir = ""; load(); });
+$("#types").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.status) { st.status = st.status ? "" : "selected"; st.type = ""; }
+  else { st.type = b.dataset.type; st.status = ""; }
+  renderTypes(); load();
+});
+$("#crumbs").addEventListener("click", (e) => { const a = e.target.closest("a[data-dir]"); if (a) { e.preventDefault(); st.dir = a.dataset.dir; load(); } });
+$("#more").addEventListener("click", () => load(true));
+$("#list").addEventListener("click", async (e) => {
+  const folder = e.target.closest(".lib-folder");
+  if (folder) { st.dir = folder.dataset.dir; return load(); }
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const f = itemsById.get(Number(b.closest(".lib-item").dataset.id));
+  try {
+    if (b.dataset.act === "view") await preview(f);
+    if (b.dataset.act === "dl") await download(f);
+    if (b.dataset.act === "pick") await pick(f);
+  } catch (err) { alertBox(esc(err.message)); }
+});
+
+// ---------- เปิดไฟล์ ----------
+const driveView = (f) => `https://drive.google.com/file/d/${encodeURIComponent(f.drive_id)}/view`;
+const driveDownload = (f) => ({
+  gdoc: `https://docs.google.com/document/d/${f.drive_id}/export?format=docx`,
+  gsheet: `https://docs.google.com/spreadsheets/d/${f.drive_id}/export?format=xlsx`,
+  gslides: `https://docs.google.com/presentation/d/${f.drive_id}/export/pptx`,
+}[f.ext] ?? `https://drive.google.com/uc?export=download&id=${encodeURIComponent(f.drive_id)}`);
+
+/** อ่านไฟล์จากโฟลเดอร์ที่เชื่อมไว้ในเครื่องนี้ (null = เครื่องนี้ยังไม่ได้เชื่อม) */
+async function localFile(f, ask = true) {
+  const h = handles.get(f.source_id);
+  if (!h || !(await readable(h, ask))) return null;
+  let dir = h;
+  const parts = f.path.split("/");
+  try {
+    for (const seg of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(seg);
+    return await (await dir.getFileHandle(parts.at(-1))).getFile();
+  } catch {
+    throw new Error(`ไม่พบไฟล์ “${f.path}” ในโฟลเดอร์ที่เชื่อมไว้ (อาจถูกย้าย/ลบ) — ให้ผู้ดูแลระบบกด “ซิงก์รายชื่อไฟล์” ใหม่`);
+  }
+}
+function notLinkedHtml(f) {
+  const s = sources.find((x) => x.id === f.source_id);
+  const full = `${s?.location ?? ""}/${f.path}`;
+  return `<p>ไฟล์นี้อยู่ใน${s?.device ? `เครื่อง <b>${esc(s.device)}</b>` : "คอมพิวเตอร์ของสำนักงาน"} ที่ <code class="lib-path">${esc(full)}</code></p>
+    <p class="small muted">${FSA ? "กด “เชื่อมเครื่องนี้” แล้วเลือกโฟลเดอร์เดียวกัน (หรือโฟลเดอร์ในไดรฟ์แชร์ที่ตรงกัน) เพื่อเปิดดูตัวอย่างและดาวน์โหลดจากเครื่องนี้"
+      : "เปิดจากเครื่องที่เก็บไฟล์ หรือใช้ Google Chrome / Microsoft Edge บนคอมพิวเตอร์เพื่อเชื่อมโฟลเดอร์"}</p>`;
+}
+async function download(f) {
+  if (f.kind === "gdrive") return window.open(driveDownload(f), "_blank", "noopener");
+  const file = await localFile(f);
+  if (!file) return preview(f);
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: f.name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast(`⬇️ ดาวน์โหลด ${f.name}`);
+}
+
+async function preview(f) {
+  const urls = [];
+  const head = `<div class="small muted" style="margin-bottom:8px">${esc(f.source_label)} › ${esc(f.path.replaceAll("/", " › "))}${f.note ? `<br>📝 ${esc(f.note)}` : ""}</div>`;
+  let body = "", render = null;
+  if (f.kind === "gdrive") {
+    body = `<iframe class="lib-frame" src="https://drive.google.com/file/d/${encodeURIComponent(f.drive_id)}/preview" allow="autoplay" title="ตัวอย่างไฟล์"></iframe>
+      <p class="small muted">ถ้ากรอบว่าง ให้เข้าสู่ระบบ Google ด้วยบัญชีที่มีสิทธิ์ดูไฟล์ หรือกด “เปิดใน Google Drive”</p>`;
+  } else {
+    const file = await localFile(f);
+    if (!file) body = notLinkedHtml(f);
+    else {
+      const url = URL.createObjectURL(file); urls.push(url);
+      if (f.ext === "pdf") body = `<iframe class="lib-frame" src="${url}" title="ตัวอย่าง PDF"></iframe>`;
+      else if (TYPES.image?.ext.includes(f.ext) && f.ext !== "heic") body = `<img class="lib-img" src="${url}" alt="${esc(f.name)}">`;
+      else if (["txt", "csv"].includes(f.ext)) body = f.ext === "csv" ? tableHtml(parseCsv(await file.text())) : `<pre class="lib-pre">${esc((await file.text()).slice(0, 200000))}</pre>`;
+      else if (["docx", "dotx"].includes(f.ext)) { body = `<div class="lib-doc" data-render><p class="muted">กำลังแสดงตัวอย่าง…</p></div>`; render = (el) => renderDocx(file, el); }
+      else if (["xlsx", "xlsm"].includes(f.ext)) { body = `<div data-render><p class="muted">กำลังแสดงตัวอย่าง…</p></div>`; render = (el) => renderXlsx(file, el); }
+      else body = `<p>ไฟล์ชนิด .${esc(f.ext || "?")} ดูตัวอย่างในเบราว์เซอร์ไม่ได้ — กด “ดาวน์โหลด” เพื่อเปิดด้วยโปรแกรมในเครื่อง</p>`;
+    }
+  }
+  const actions = [];
+  if (f.kind === "local" && !handles.has(f.source_id) && FSA) actions.push({ label: "🔗 เชื่อมเครื่องนี้", value: "link" });
+  if (f.kind === "gdrive") actions.push({ label: "เปิดใน Google Drive ↗", value: "open" });
+  if (f.kind === "gdrive" || handles.has(f.source_id)) actions.push({ label: "⬇️ ดาวน์โหลด", value: "dl", cls: "primary" });
+  if (isAdmin) actions.push({ label: f.status === "selected" ? "⭐ แก้ไขการเลือกใช้" : "☆ เลือกใช้", value: "pick" });
+  actions.push({ label: "ปิด", value: null });
+  const v = await modal({ title: `${TYPE_ICON(f.ext)} ${esc(f.name)}`, html: head + body, actions, wide: true,
+    onOpen: (dlg) => { const el = dlg.querySelector("[data-render]"); if (el && render) render(el).catch((e) => { el.innerHTML = `<p class="error">แสดงตัวอย่างไม่ได้: ${esc(e.message)} — กรุณาดาวน์โหลดไปเปิดแทน</p>`; }); } });
+  urls.forEach((u) => URL.revokeObjectURL(u));
+  if (v === "open") window.open(driveView(f), "_blank", "noopener");
+  if (v === "dl") await download(f);
+  if (v === "pick") await pick(f);
+  if (v === "link") await linkDevice(sources.find((s) => s.id === f.source_id));
+}
+
+const loaded = {};
+const loadScript = (src) => (loaded[src] ??= new Promise((ok, no) => {
+  const s = Object.assign(document.createElement("script"), { src, onload: ok, onerror: () => no(new Error("โหลดตัวแสดงตัวอย่างไม่สำเร็จ")) });
+  document.head.append(s);
+}));
+const loadZip = () => loadScript("/vendor/jszip-3.10.2.min.js");
+async function renderDocx(file, el) {
+  await loadZip(); await loadScript("/vendor/docx-preview-0.4.1.min.js");
+  el.innerHTML = "";
+  await window.docx.renderAsync(file, el, null, { inWrapper: true, ignoreLastRenderedPageBreak: true, experimental: true, useBase64URL: true });
+  // ลิงก์ในเอกสาร: อนุญาตเฉพาะ http(s)/mailto และเปิดแท็บใหม่
+  for (const a of el.querySelectorAll("a[href]")) {
+    if (!/^(https?:|mailto:|#)/i.test(a.getAttribute("href"))) a.removeAttribute("href");
+    else if (!a.getAttribute("href").startsWith("#")) { a.target = "_blank"; a.rel = "noopener noreferrer"; }
+  }
+}
+/** ตัวอ่าน .xlsx ขนาดเล็ก (ค่าที่แสดงในเซลล์ ไม่คำนวณสูตร) แสดงสูงสุด 300 แถว × 40 คอลัมน์ ต่อแผ่นงาน */
+async function renderXlsx(file, el) {
+  await loadZip();
+  const zip = await window.JSZip.loadAsync(file);
+  const xml = async (p) => { const f = zip.file(p); return f ? new DOMParser().parseFromString(await f.async("string"), "application/xml") : null; };
+  const tags = (doc, name) => doc ? [...doc.getElementsByTagNameNS("*", name)] : [];
+  const shared = tags(await xml("xl/sharedStrings.xml"), "si").map((si) => tags(si, "t").map((t) => t.textContent).join(""));
+  const rels = Object.fromEntries(tags(await xml("xl/_rels/workbook.xml.rels"), "Relationship").map((r) => [r.getAttribute("Id"), r.getAttribute("Target")]));
+  const sheets = tags(await xml("xl/workbook.xml"), "sheet").map((s) => {
+    const t = rels[s.getAttribute("r:id") ?? s.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id")] ?? "";
+    return { name: s.getAttribute("name"), path: t.startsWith("/") ? t.slice(1) : `xl/${t.replace(/^\.\//, "")}` };
+  });
+  const colNo = (ref) => [...ref.replace(/\d+$/, "")].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+  const out = [];
+  for (const sh of sheets.slice(0, 12)) {
+    const rows = [];
+    for (const row of tags(await xml(sh.path), "row").slice(0, 300)) {
+      const r = [];
+      for (const c of tags(row, "c")) {
+        const i = colNo(c.getAttribute("r") ?? "A"); if (i >= 40) continue;
+        const t = c.getAttribute("t"), v = tags(c, "v")[0]?.textContent ?? "";
+        r[i] = t === "s" ? shared[Number(v)] ?? "" : t === "inlineStr" ? tags(c, "t").map((x) => x.textContent).join("") : t === "b" ? (v === "1" ? "TRUE" : "FALSE") : v;
+      }
+      rows.push(Array.from(r, (x) => x ?? ""));
+    }
+    out.push({ name: sh.name, rows });
+  }
+  if (!out.length) throw new Error("ไม่พบแผ่นงาน");
+  el.innerHTML = `<div class="chips">${out.map((s, i) => `<button type="button" class="chip ${i ? "" : "on"}" data-sheet="${i}">${esc(s.name)}</button>`).join("")}</div><div data-sheetbody></div>`;
+  const show = (i) => { el.querySelector("[data-sheetbody]").innerHTML = tableHtml(out[i].rows) || `<p class="muted">แผ่นงานว่าง</p>`; $$(".chip", el).forEach((b, j) => b.classList.toggle("on", i === j)); };
+  el.addEventListener("click", (e) => { const b = e.target.closest("[data-sheet]"); if (b) show(Number(b.dataset.sheet)); });
+  show(0);
+}
+function parseCsv(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length && rows.length < 300; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cell); cell = ""; }
+    else if (ch === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+function tableHtml(rows) {
+  if (!rows.length) return "";
+  const w = Math.max(...rows.map((r) => r.length));
+  return `<div class="lib-table"><table><tbody>${rows.map((r) => `<tr>${Array.from({ length: w }, (_, i) => `<td>${esc(r[i] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+
+// ---------- ผู้ดูแลระบบ: เลือกใช้ ----------
+async function pick(f) {
+  const v = await modal({
+    title: `${f.status === "selected" ? "⭐" : "☆"} เลือกใช้แบบฟอร์ม`,
+    html: `<p style="margin-top:0"><b>${esc(f.name)}</b></p>
+      <label for="pkNote">หมายเหตุ <span class="hint">(เช่น ใช้กับงานใด ต้องปรับอะไรก่อนใช้)</span></label>
+      <textarea id="pkNote" rows="3" maxlength="500">${esc(f.note ?? "")}</textarea>`,
+    actions: [
+      { label: "ยกเลิก", value: null },
+      ...(f.status === "selected" ? [{ label: "ยกเลิกการเลือกใช้", value: (d) => ({ status: "ref", note: d.querySelector("#pkNote").value }) }] : []),
+      { label: f.status === "selected" ? "บันทึกหมายเหตุ" : "⭐ เลือกใช้", cls: "primary", value: (d) => ({ status: "selected", note: d.querySelector("#pkNote").value }) },
+    ],
+  });
+  if (!v) return;
+  const r = await api(`/api/library/files/${f.id}`, { method: "PATCH", body: v });
+  Object.assign(f, r.file);
+  toast(r.file.status === "selected" ? "⭐ เลือกใช้แล้ว" : "บันทึกแล้ว");
+  await loadSources(); await load();
+}
+
+// ---------- เชื่อมโฟลเดอร์ / ซิงก์ ----------
+async function pickDir() {
+  try { return await window.showDirectoryPicker({ id: "esaraban-library", mode: "read" }); }
+  catch (e) { if (e.name === "AbortError") return null; throw e; }
+}
+function progress(title) {
+  const dlg = document.createElement("dialog");
+  dlg.className = "pop";
+  dlg.innerHTML = `<div class="dhead"><h2 style="margin:0">${title}</h2></div><div class="dbody"><p data-msg>กำลังเริ่ม…</p><progress style="width:100%" data-bar></progress></div>`;
+  document.body.append(dlg); dlg.showModal();
+  dlg.addEventListener("cancel", (e) => e.preventDefault());
+  return { set: (m, v) => { dlg.querySelector("[data-msg]").textContent = m; const b = dlg.querySelector("[data-bar]"); if (v == null) b.removeAttribute("value"); else b.value = v; }, close: () => { dlg.close(); dlg.remove(); } };
+}
+async function scanDir(root, exclude, onCount) {
+  const ex = exclude.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const files = [];
+  async function walk(dir, prefix) {
+    for await (const [name, h] of dir.entries()) {
+      if (SKIP_NAME.test(name)) continue;
+      const path = prefix + name;
+      if (ex.some((k) => path.toLowerCase().includes(k))) continue;
+      if (h.kind === "directory") await walk(h, path + "/");
+      else {
+        if (files.length >= MAX) throw new Error(`โฟลเดอร์นี้มีไฟล์เกิน ${MAX.toLocaleString()} ไฟล์ กรุณาเลือกโฟลเดอร์ย่อยที่เป็นแบบฟอร์มโดยตรง`);
+        const f = await h.getFile();
+        files.push({ path, size: f.size, modified_at: new Date(f.lastModified).toISOString() });
+        if (files.length % 100 === 0) onCount(files.length);
+      }
+    }
+  }
+  await walk(root, "");
+  return files;
+}
+async function syncLocal(s, handle) {
+  if (!(await readable(handle, true))) return alertBox("ไม่ได้รับอนุญาตให้อ่านโฟลเดอร์");
+  const pg = progress(`🔄 ซิงก์ “${esc(s.label)}”`);
+  try {
+    const files = await scanDir(handle, s.exclude ?? "", (n) => pg.set(`กำลังอ่านรายชื่อไฟล์… ${n.toLocaleString()} ไฟล์`));
+    const device = localStorage.getItem("lib_device") || "";
+    if (!files.length) {
+      await api(`/api/library/sources/${s.id}/sync`, { method: "POST", body: { files: [], reset: true, done: true, device } });
+    }
+    for (let i = 0; i < files.length; i += CHUNK) {
+      pg.set(`กำลังบันทึกรายชื่อไฟล์ ${Math.min(i + CHUNK, files.length).toLocaleString()} / ${files.length.toLocaleString()}`, (i + CHUNK) / files.length);
+      await api(`/api/library/sources/${s.id}/sync`, { method: "POST", body: { files: files.slice(i, i + CHUNK), reset: i === 0, done: i + CHUNK >= files.length, device } });
+    }
+    pg.close();
+    toast(`✅ ซิงก์แล้ว ${files.length.toLocaleString()} ไฟล์`);
+  } catch (e) { pg.close(); alertBox(esc(e.message)); }
+  await loadSources(); await load();
+}
+async function linkDevice(s) {
+  if (!s) return;
+  const h = await pickDir();
+  if (!h) return;
+  if (s.location && h.name !== s.location &&
+      !(await confirmBox(`โฟลเดอร์ที่เลือกชื่อ “${esc(h.name)}” แต่แหล่งข้อมูลนี้เชื่อมกับโฟลเดอร์ “${esc(s.location)}” — ใช้โฟลเดอร์นี้ต่อหรือไม่?`, { ok: "ใช้โฟลเดอร์นี้" }))) return;
+  await putHandle(s.id, h); handles.set(s.id, h);
+  toast("🔗 เชื่อมเครื่องนี้แล้ว เปิดดูตัวอย่าง/ดาวน์โหลดได้");
+  renderSources();
+}
+function sourceForm(s = {}) {
+  return `<label for="sfLabel">ชื่อแหล่งข้อมูล</label><input id="sfLabel" maxlength="80" value="${esc(s.label ?? "")}" placeholder="เช่น แบบฟอร์มงานบริหารทั่วไป">
+    ${s.kind === "gdrive" ? `<label for="sfLoc">ลิงก์โฟลเดอร์ Google Drive</label><input id="sfLoc" maxlength="300" value="${esc(s.location ?? "")}" placeholder="https://drive.google.com/drive/folders/...">`
+      : `<label for="sfDevice">ชื่อเครื่อง/ที่ตั้ง <span class="hint">(ให้เจ้าหน้าที่รู้ว่าไฟล์อยู่ที่ไหน เช่น คอมห้องธุรการ, ไดรฟ์ S:)</span></label><input id="sfDevice" maxlength="60" value="${esc(s.device ?? localStorage.getItem("lib_device") ?? "")}">`}
+    <label for="sfEx">ไม่นำเข้าไฟล์/โฟลเดอร์ที่มีคำว่า <span class="hint">(คั่นด้วย , — กันข้อมูลส่วนบุคคล เช่น สำเนาบัตร)</span></label>
+    <input id="sfEx" maxlength="500" value="${esc(s.exclude ?? DEFAULT_EXCLUDE)}">`;
+}
+const formVal = (d) => ({ label: d.querySelector("#sfLabel").value.trim(), location: d.querySelector("#sfLoc")?.value.trim(), device: d.querySelector("#sfDevice")?.value.trim(), exclude: d.querySelector("#sfEx").value.trim() });
+const needLabel = (d) => (d.querySelector("#sfLabel").value.trim() ? "" : "กรุณาตั้งชื่อแหล่งข้อมูล");
+
+$("#srcAdd").addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  try {
+    if (b.id === "addLocal") {
+      if (!FSA) return alertBox("เบราว์เซอร์นี้เชื่อมโฟลเดอร์ในคอมพิวเตอร์ไม่ได้ กรุณาใช้ Google Chrome หรือ Microsoft Edge บนคอมพิวเตอร์");
+      const h = await pickDir(); if (!h) return;
+      const v = await modal({ title: "📁 เชื่อมโฟลเดอร์ในคอมพิวเตอร์", html: `<p class="small muted" style="margin-top:0">โฟลเดอร์ที่เลือก: <b>${esc(h.name)}</b> — ระบบจะบันทึกเฉพาะรายชื่อไฟล์ ไม่อัปโหลดเนื้อไฟล์</p>` + sourceForm({ label: h.name }),
+        actions: [{ label: "ยกเลิก", value: null }, { label: "เชื่อมและซิงก์", cls: "primary", validate: needLabel, value: formVal }] });
+      if (!v) return;
+      if (v.device) localStorage.setItem("lib_device", v.device);
+      const r = await api("/api/library/sources", { method: "POST", body: { kind: "local", ...v, location: h.name } });
+      await putHandle(r.source.id, h); handles.set(r.source.id, h);
+      await syncLocal(r.source, h);
+    }
+    if (b.id === "addDrive") {
+      const v = await modal({ title: "☁️ เพิ่มโฟลเดอร์ Google Drive", html: sourceForm({ kind: "gdrive" }) +
+          `<p class="small muted">ต้องเชื่อม Google (หน้าตั้งค่าระบบ) และใช้โค้ด Apps Script รุ่นล่าสุด บัญชีที่ติดตั้งสคริปต์ต้องเปิดโฟลเดอร์นี้ได้</p>`,
+        actions: [{ label: "ยกเลิก", value: null }, { label: "เพิ่มและซิงก์", cls: "primary", validate: needLabel, value: formVal }] });
+      if (!v) return;
+      const r = await api("/api/library/sources", { method: "POST", body: { kind: "gdrive", ...v } });
+      await syncDrive(r.source);
+    }
+  } catch (err) { alertBox(esc(err.message)); await loadSources(); }
+});
+async function syncDrive(s) {
+  const pg = progress(`🔄 ซิงก์ “${esc(s.label)}” จาก Google Drive`);
+  pg.set("กำลังอ่านรายชื่อไฟล์จาก Google Drive (อาจใช้เวลา 1–2 นาที)…");
+  try {
+    const r = await api(`/api/library/sources/${s.id}/sync-drive`, { method: "POST" });
+    pg.close();
+    toast(`✅ ซิงก์แล้ว ${r.total.toLocaleString()} ไฟล์${r.truncated ? " (ยังไม่ครบ กดซิงก์อีกครั้งภายหลัง)" : ""}`);
+  } catch (e) { pg.close(); alertBox(esc(e.message)); }
+  await loadSources(); await load();
+}
+$("#sources").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const s = sources.find((x) => x.id === Number(b.dataset.id));
+  try {
+    if (b.dataset.act === "link") await linkDevice(s);
+    if (b.dataset.act === "sync") {
+      if (s.kind === "gdrive") return syncDrive(s);
+      let h = handles.get(s.id);
+      if (!h) { if (!FSA) return alertBox("ซิงก์โฟลเดอร์ในคอมพิวเตอร์ได้จาก Google Chrome / Microsoft Edge บนเครื่องที่เก็บไฟล์"); await linkDevice(s); h = handles.get(s.id); }
+      if (h) await syncLocal(s, h);
+    }
+    if (b.dataset.act === "edit") {
+      const v = await modal({ title: "✏️ แก้ไขแหล่งข้อมูล", html: sourceForm(s), actions: [{ label: "ยกเลิก", value: null }, { label: "บันทึก", cls: "primary", validate: needLabel, value: formVal }] });
+      if (!v) return;
+      await api(`/api/library/sources/${s.id}`, { method: "PATCH", body: { label: v.label, exclude: v.exclude, ...(s.kind === "gdrive" ? { location: v.location } : { device: v.device }) } });
+      toast("บันทึกแล้ว — กดซิงก์ใหม่เพื่อใช้เงื่อนไขการคัดไฟล์ล่าสุด"); await loadSources();
+    }
+    if (b.dataset.act === "del") {
+      if (!(await confirmBox(`ลบแหล่งข้อมูล “${esc(s.label)}” และรายชื่อไฟล์ ${Number(s.file_count).toLocaleString()} รายการออกจากระบบ? (ไฟล์จริงในคอมพิวเตอร์/Drive ไม่ถูกลบ)`, { ok: "ลบ", danger: true }))) return;
+      await api(`/api/library/sources/${s.id}`, { method: "DELETE" });
+      await delHandle(s.id); handles.delete(s.id);
+      if (st.source === String(s.id)) st.source = "";
+      await loadSources(); await load();
+    }
+  } catch (err) { alertBox(esc(err.message)); }
+});
+
+if (session.user) {
+  await loadSources();
+  const q0 = new URLSearchParams(location.search).get("q");
+  if (q0) $("#q").value = q0;
+  await load();
+}
+</script>
+</body>
+</html>

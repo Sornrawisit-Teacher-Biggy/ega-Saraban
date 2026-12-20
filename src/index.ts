@@ -17,6 +17,7 @@ import { handleExchange } from "./interop.ts";
 import { CONTACT_CHANNELS, handleContacts, recordUsage } from "./contacts.ts";
 import { handleConnect, withConfig } from "./config.ts";
 import { RELEASES, RELEASED, VERSION } from "./version.ts";
+import { handleLibrary } from "./library.ts";
 import { googleEnabled, handleGoogle, syncToSheets, MAX_FILE_BYTES, MAX_FILES_PER_REQUEST } from "./google.ts";
 
 export interface Env {
@@ -109,6 +110,12 @@ async function handleApi(req: Request, raw: Env, url: URL): Promise<Response> {
   }
   if (p.startsWith("/api/contacts") || p.startsWith("/api/usage")) {
     const r = await handleContacts(req, env, url, p);
+    if (r) return r;
+  }
+
+  // ---------- คลังแบบฟอร์มอ้างอิง ----------
+  if (p.startsWith("/api/library/")) {
+    const r = await handleLibrary(req, env, url, p);
     if (r) return r;
   }
 

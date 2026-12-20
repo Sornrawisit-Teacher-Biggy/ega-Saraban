@@ -104,6 +104,7 @@ const PAGES = {
   contacts: { icon: "🤝", label: "ติดต่อประสานงาน", href: "/contacts.html" },
   staff: { icon: "📋", label: "คำขอรับบริการ", href: "/staff.html" },
   archive: { icon: "🗂️", label: "คลังเอกสาร", href: "/archive.html" },
+  library: { icon: "📚", label: "คลังแบบฟอร์ม", href: "/library.html" },
   reports: { icon: "📊", label: "รายงานผล", href: "/reports.html" },
   admin: { icon: "⚙️", label: "ตั้งค่าระบบ", href: "/admin.html" },
 };

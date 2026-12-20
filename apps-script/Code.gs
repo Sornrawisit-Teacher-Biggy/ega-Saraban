@@ -5,6 +5,7 @@
  *  1) รับข้อมูลจากระบบ (Cloudflare Worker) แล้วบันทึกลง Google Sheets ตามแผ่นงาน (upsert ตามคอลัมน์แรก หรือเพิ่มต่อท้าย)
  *  2) รับไฟล์/รูปภาพจากเบราว์เซอร์ (ด้วยใบอนุญาตที่ระบบลงนาม) แล้วจัดเก็บใน Google Drive แยกโฟลเดอร์ตามปี พ.ศ. และประเภท
  *  3) อ่านโครงสร้างไฟล์ Bigdata (ชื่อแผ่นงานและหัวคอลัมน์) เพื่อตรวจสอบก่อนนำข้อมูลมาใช้
+ *  4) อ่านรายชื่อไฟล์ในโฟลเดอร์แบบฟอร์มอ้างอิง (เฉพาะชื่อ/ขนาด/วันที่ ไม่อ่านเนื้อไฟล์) เพื่อทำดัชนีค้นหาในระบบ
  *
  * วิธีติดตั้ง (แบบง่าย): หน้า "ตั้งค่าระบบ" › ขั้นตอนเชื่อม Google › ปุ่ม "คัดลอกโค้ด"
  *   ระบบใส่รหัสลับใน EMBEDDED_SECRET ให้อัตโนมัติ ไม่ต้องตั้งค่าเพิ่ม (รายละเอียด: docs/GOOGLE.md)
@@ -53,6 +54,7 @@ function doPost(e) {
       case 'ping': return out_(ping_());
       case 'sync': return out_(sync_(body.tables || {}));
       case 'bigdata': return out_(bigdata_());
+      case 'list_folder': return out_(listFolder_(body.folder_id, body.max));
       default: return out_({ ok: false, error: 'ไม่รู้จักคำสั่ง ' + body.action });
     }
   } catch (err) {
@@ -173,6 +175,46 @@ function bigdata_() {
     return { ok: false, title: f.getName(), mime: f.getMimeType(), url: f.getUrl(),
       error: 'ไฟล์นี้ไม่ใช่ Google Sheets (เช่น .xlsx) กรุณาเปิดแล้วเลือก ไฟล์ › บันทึกเป็น Google ชีต แล้วใส่รหัสไฟล์ใหม่ใน BIGDATA_ID' };
   }
+}
+
+/**
+ * รายชื่อไฟล์ในโฟลเดอร์ (รวมโฟลเดอร์ย่อย) สำหรับคลังแบบฟอร์มอ้างอิง: คืนเฉพาะข้อมูลไฟล์ ไม่อ่านเนื้อหา
+ * ไฟล์ Google Docs/Sheets/Slides ไม่มีนามสกุล จึงระบุชนิดให้เป็น gdoc / gsheet / gslides
+ */
+var NATIVE_EXT_ = {
+  'application/vnd.google-apps.document': 'gdoc',
+  'application/vnd.google-apps.spreadsheet': 'gsheet',
+  'application/vnd.google-apps.presentation': 'gslides'
+};
+function listFolder_(folderId, max) {
+  if (!/^[\w-]{10,100}$/.test(String(folderId || ''))) return { ok: false, error: 'รหัสโฟลเดอร์ไม่ถูกต้อง' };
+  max = Math.min(Number(max) || 5000, 20000);
+  var root = DriveApp.getFolderById(folderId);
+  var files = [], truncated = false, started = Date.now();
+  var queue = [{ folder: root, prefix: '' }];
+  while (queue.length) {
+    var cur = queue.shift();
+    var it = cur.folder.getFiles();
+    while (it.hasNext()) {
+      if (files.length >= max || Date.now() - started > 100000) { truncated = true; break; }
+      var f = it.next();
+      var name = f.getName();
+      if (/^(~\$|\.)/.test(name)) continue;
+      var mime = f.getMimeType();
+      if (mime === 'application/vnd.google-apps.shortcut') continue;
+      files.push({
+        path: cur.prefix + name.replace(/\//g, '／'), drive_id: f.getId(), ext: NATIVE_EXT_[mime] || '',
+        size: NATIVE_EXT_[mime] ? null : f.getSize(), modified_at: f.getLastUpdated().toISOString()
+      });
+    }
+    if (truncated) break;
+    var sub = cur.folder.getFolders();
+    while (sub.hasNext()) {
+      var d = sub.next();
+      queue.push({ folder: d, prefix: cur.prefix + d.getName().replace(/\//g, '／') + '/' });
+    }
+  }
+  return { ok: true, name: root.getName(), files: files, truncated: truncated };
 }
 
 /** เรียกครั้งเดียวจากตัวแก้ไขสคริปต์ เพื่อสร้างรหัสลับและอนุญาตสิทธิ์ (ดู docs/GOOGLE.md) */
